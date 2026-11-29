@@ -14,6 +14,7 @@ import {
   AlertCircle,
   Search,
   Mail,
+  Bell,
 } from 'lucide-react';
 import {
   createAppointment,
@@ -23,6 +24,8 @@ import {
   findActiveAppointmentByPhone,
   getBookedSlotsForDate,
   getOrCreateDeviceId,
+  subscribeToAppointment,
+  validateAndNormalizeIraqPhone,
 } from '../firebaseClient';
 import doctorImage from '../assets/images/doctor_mustafa_uploaded.png';
 
@@ -209,6 +212,10 @@ export default function Booking({ locale, doctor, services, preselectedServiceId
   const [showConfetti, setShowConfetti] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
+  const [notifPermission, setNotifPermission] = useState<string>(() =>
+    typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported'
+  );
+  const prevStatusRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (preselectedServiceId) {
@@ -242,6 +249,61 @@ export default function Booking({ locale, doctor, services, preselectedServiceId
       cancelled = true;
     };
   }, []);
+
+  // Real-time Firestore listener on active booking so pending -> approved updates live
+  useEffect(() => {
+    const bookingId = activeBooking?.id;
+    if (!bookingId) {
+      prevStatusRef.current = null;
+      return;
+    }
+    prevStatusRef.current = activeBooking?.status || 'pending';
+
+    const unsubscribe = subscribeToAppointment(bookingId, (updated) => {
+      if (!updated) return;
+      const oldStatus = prevStatusRef.current;
+      const newStatus = updated.status || 'pending';
+
+      setActiveBooking(updated);
+      prevStatusRef.current = newStatus;
+
+      if (oldStatus && oldStatus !== newStatus && newStatus === 'approved') {
+        setShowConfetti(true);
+        setActionMessage(
+          isAr
+            ? 'تمت الموافقة على موعدك وتأكيده من العيادة!'
+            : 'Your appointment has been approved and confirmed by the clinic!'
+        );
+        if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+          try {
+            new Notification(
+              isAr ? 'تمت الموافقة على موعدك!' : 'Appointment Approved!',
+              {
+                body: isAr
+                  ? `تم تأكيد موعدك في عيادة د. مصطفى الرفاعي بتاريخ ${updated.appointment_date} الساعة ${updated.appointment_time}.`
+                  : `Your visit at Dr. Mustafa Al-Rifaie Clinic on ${updated.appointment_date} at ${updated.appointment_time} is approved.`,
+                icon: '/app-icon.png',
+              }
+            );
+          } catch {
+            // Browser notification unavailable in embedded context
+          }
+        }
+      }
+    });
+
+    return () => unsubscribe();
+  }, [activeBooking?.id, isAr]);
+
+  const requestNotificationPermission = async () => {
+    if (typeof window === 'undefined' || !('Notification' in window)) return;
+    try {
+      const res = await Notification.requestPermission();
+      setNotifPermission(res);
+    } catch {
+      // Permission prompt blocked
+    }
+  };
 
   // Load booked slots for the currently selected date directly from Firebase
   useEffect(() => {
@@ -277,13 +339,14 @@ export default function Booking({ locale, doctor, services, preselectedServiceId
 
   const handlePhoneLookup = async () => {
     setLookupFeedback(null);
-    if (lookupPhone.trim().length < 6) {
-      setLookupFeedback(isAr ? 'أدخل رقم هاتف صحيح للبحث عن حجزك.' : 'Enter a valid phone number to find your booking.');
+    const phoneCheck = validateAndNormalizeIraqPhone(lookupPhone);
+    if (!phoneCheck.valid) {
+      setLookupFeedback(isAr ? phoneCheck.errorAr : phoneCheck.errorEn);
       return;
     }
     setIsLookingUp(true);
     try {
-      const found = await findActiveAppointmentByPhone(lookupPhone);
+      const found = await findActiveAppointmentByPhone(phoneCheck.normalized);
       if (found) {
         setActiveBooking(found);
         setSelectedDateIso(found.appointment_date || upcomingDays[1].iso);
@@ -310,8 +373,9 @@ export default function Booking({ locale, doctor, services, preselectedServiceId
       setFormError(isAr ? 'الرجاء إدخال الاسم الكامل للمريض.' : 'Please enter the patient full name.');
       return;
     }
-    if (phone.trim().length < 6) {
-      setFormError(isAr ? 'الرجاء إدخال رقم هاتف صحيح للتأكيد.' : 'Please enter a valid contact phone number.');
+    const phoneCheck = validateAndNormalizeIraqPhone(phone);
+    if (!phoneCheck.valid) {
+      setFormError(isAr ? phoneCheck.errorAr : phoneCheck.errorEn);
       return;
     }
     if (bookedSlots.includes(selectedSlot)) {
@@ -323,7 +387,7 @@ export default function Booking({ locale, doctor, services, preselectedServiceId
     setIsSubmitting(true);
     const { data, error, existingDuplicate } = await createAppointment({
       patient_name: name,
-      phone,
+      phone: phoneCheck.normalized,
       email: email || undefined,
       service_id: selectedServiceId || null,
       service_name: svcObj ? (isAr ? svcObj.name_ar : svcObj.name_en) : '',
@@ -510,9 +574,30 @@ export default function Booking({ locale, doctor, services, preselectedServiceId
           </div>
           <div className="flex justify-between gap-2 pt-2 border-t border-white/10">
             <span className="text-[#859398]">{isAr ? 'الحالة' : 'Status'}</span>
-            <span className="font-bold text-emerald-400">{getStatusLabel(activeBooking.status)}</span>
+            <span
+              className={`font-bold ${
+                activeBooking.status === 'approved'
+                  ? 'text-emerald-400'
+                  : activeBooking.status === 'cancelled'
+                  ? 'text-red-400'
+                  : 'text-amber-300'
+              }`}
+            >
+              {getStatusLabel(activeBooking.status)}
+            </span>
           </div>
         </div>
+
+        {activeBooking.status === 'pending' && notifPermission === 'default' && (
+          <button
+            type="button"
+            onClick={requestNotificationPermission}
+            className="min-h-[42px] bg-white/5 border border-[#14d8ff]/30 text-[#14d8ff] px-5 py-2.5 rounded-xl font-bold text-xs hover:bg-[#14d8ff]/10 flex items-center gap-2 cursor-pointer transition-all"
+          >
+            <Bell size={14} />
+            <span>{isAr ? 'تفعيل تنبيه موافقة العيادة' : 'Enable Approval Notification Alert'}</span>
+          </button>
+        )}
 
         <button
           type="button"
@@ -604,9 +689,30 @@ export default function Booking({ locale, doctor, services, preselectedServiceId
             )}
             <div className="flex justify-between items-center text-sm">
               <span className="text-[#859398]">{isAr ? 'الحالة' : 'Status'}</span>
-              <span className="font-bold text-emerald-400">{getStatusLabel(activeBooking.status)}</span>
+              <span
+                className={`font-bold ${
+                  activeBooking.status === 'approved'
+                    ? 'text-emerald-400'
+                    : activeBooking.status === 'cancelled'
+                    ? 'text-red-400'
+                    : 'text-amber-300'
+                }`}
+              >
+                {getStatusLabel(activeBooking.status)}
+              </span>
             </div>
           </div>
+
+          {activeBooking.status === 'pending' && notifPermission === 'default' && (
+            <button
+              type="button"
+              onClick={requestNotificationPermission}
+              className="w-full min-h-[44px] rounded-xl bg-[#14d8ff]/10 border border-[#14d8ff]/30 text-[#14d8ff] text-xs font-bold flex items-center justify-center gap-2 hover:bg-[#14d8ff]/15 cursor-pointer transition-colors"
+            >
+              <Bell size={14} />
+              <span>{isAr ? 'تنبيهي عند موافقة العيادة' : 'Notify me when clinic approves'}</span>
+            </button>
+          )}
         </section>
 
         {confirmCancelOpen ? (
@@ -859,14 +965,19 @@ export default function Booking({ locale, doctor, services, preselectedServiceId
           {isAr ? 'هل لديك حجز سابق؟ ابحث برقم هاتفك لإدارته' : 'Already booked? Look up your appointment by phone'}
         </p>
         <div className="flex gap-2">
-          <input
-            type="tel"
-            value={lookupPhone}
-            onChange={(e) => setLookupPhone(e.target.value)}
-            placeholder={isAr ? '+964 750 ...' : '+964 750 ...'}
-            className="flex-1 min-h-[44px] bg-[#0e161a] border border-white/10 rounded-xl px-3.5 text-xs text-white placeholder:text-[#859398]/50 focus:border-accent focus:outline-none"
-            dir="ltr"
-          />
+          <div className="flex-1 flex items-center bg-[#0e161a] border border-white/10 rounded-xl focus-within:border-accent overflow-hidden" dir="ltr">
+            <span className="px-2.5 py-2 text-[11px] font-bold text-[#14d8ff] bg-[#14d8ff]/10 border-r border-white/10 shrink-0 select-none">
+              🇮🇶 +964
+            </span>
+            <input
+              type="tel"
+              value={lookupPhone}
+              onChange={(e) => setLookupPhone(e.target.value)}
+              placeholder="750 123 4567"
+              className="w-full min-h-[44px] bg-transparent px-3 text-xs text-white placeholder:text-[#859398]/50 focus:outline-none"
+              dir="ltr"
+            />
+          </div>
           <button
             type="button"
             onClick={handlePhoneLookup}
@@ -1033,22 +1144,27 @@ export default function Booking({ locale, doctor, services, preselectedServiceId
             />
           </div>
 
-          <div className="relative">
-            <input
-              type="tel"
-              required
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder={isAr ? 'رقم الهاتف للتأكيد *' : 'Contact Phone Number *'}
-              className={`w-full min-h-[48px] bg-[#0e161a] border border-white/10 rounded-xl text-xs text-white placeholder:text-[#859398]/50 focus:border-accent focus:outline-none ${
-                isAr ? 'pr-4 pl-10' : 'pl-4 pr-10'
-              }`}
-              dir="ltr"
-            />
-            <Phone
-              className={`absolute top-1/2 -translate-y-1/2 text-[#859398]/50 ${isAr ? 'left-3.5' : 'right-3.5'}`}
-              size={16}
-            />
+          <div className="space-y-1">
+            <div className="flex items-center bg-[#0e161a] border border-white/10 rounded-xl focus-within:border-accent overflow-hidden" dir="ltr">
+              <span className="px-3 py-2 text-xs font-bold text-[#14d8ff] bg-[#14d8ff]/10 border-r border-white/10 shrink-0 select-none">
+                🇮🇶 +964
+              </span>
+              <input
+                type="tel"
+                required
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="750 123 4567 *"
+                className="w-full min-h-[48px] bg-transparent px-3.5 text-xs text-white placeholder:text-[#859398]/50 focus:outline-none"
+                dir="ltr"
+              />
+              <Phone className="mx-3 text-[#859398]/50 shrink-0" size={16} />
+            </div>
+            <p className="text-[10px] text-[#859398] px-1">
+              {isAr
+                ? 'أرقام العراق فقط (+964) · تحقق فوري بدون رمز OTP'
+                : 'Iraq numbers only (+964) · Simple format check, no OTP needed'}
+            </p>
           </div>
 
           <div className="relative">

@@ -14,7 +14,7 @@ import {
   AlertCircle,
   ExternalLink,
 } from 'lucide-react';
-import { submitContactMessage } from '../firebaseClient';
+import { submitContactMessage, validateAndNormalizeIraqPhone } from '../firebaseClient';
 
 interface ContactProps {
   locale: 'ar' | 'en';
@@ -91,8 +91,9 @@ export default function Contact({ locale, settings }: ContactProps) {
       setSendError(isAr ? 'يرجى إدخال الاسم الكامل.' : 'Please enter your full name.');
       return;
     }
-    if (phone.trim().length < 6) {
-      setSendError(isAr ? 'يرجى إدخال رقم هاتف صحيح للتواصل.' : 'Please enter a valid contact phone number.');
+    const phoneCheck = validateAndNormalizeIraqPhone(phone);
+    if (!phoneCheck.valid) {
+      setSendError(isAr ? phoneCheck.errorAr : phoneCheck.errorEn);
       return;
     }
     if (message.trim().length < 5) {
@@ -103,7 +104,7 @@ export default function Contact({ locale, settings }: ContactProps) {
     setIsSending(true);
     const { data, error } = await submitContactMessage({
       name,
-      phone,
+      phone: phoneCheck.normalized,
       email,
       subject,
       message,
@@ -381,15 +382,20 @@ export default function Contact({ locale, settings }: ContactProps) {
                   placeholder={isAr ? 'الاسم الكامل *' : 'Full Name *'}
                   className="w-full min-h-[46px] bg-[#0e161a] border border-white/10 rounded-xl px-3.5 text-xs text-white placeholder:text-[#859398]/60 focus:border-accent focus:outline-none"
                 />
-                <input
-                  type="tel"
-                  required
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder={isAr ? 'رقم الهاتف *' : 'Phone Number *'}
-                  className="w-full min-h-[46px] bg-[#0e161a] border border-white/10 rounded-xl px-3.5 text-xs text-white placeholder:text-[#859398]/60 focus:border-accent focus:outline-none"
-                  dir="ltr"
-                />
+                <div className="flex items-center bg-[#0e161a] border border-white/10 rounded-xl focus-within:border-accent overflow-hidden" dir="ltr">
+                  <span className="px-2.5 py-2 text-[11px] font-bold text-[#14d8ff] bg-[#14d8ff]/10 border-r border-white/10 shrink-0 select-none">
+                    🇮🇶 +964
+                  </span>
+                  <input
+                    type="tel"
+                    required
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="750 123 4567"
+                    className="w-full min-h-[46px] bg-transparent px-3 text-xs text-white placeholder:text-[#859398]/60 focus:outline-none"
+                    dir="ltr"
+                  />
+                </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

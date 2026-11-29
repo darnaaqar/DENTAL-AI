@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -27,8 +28,95 @@ String getSessionDeviceId() {
   return _sessionDeviceId!;
 }
 
+String toAsciiDigits(String raw) {
+  const arabicIndic = '٠١٢٣٤٥٦٧٨٩';
+  const easternArabic = '۰۱۲۳۴۵۶۷۸۹';
+  final buf = StringBuffer();
+  for (final codeUnit in raw.runes) {
+    final ch = String.fromCharCode(codeUnit);
+    final idx1 = arabicIndic.indexOf(ch);
+    if (idx1 != -1) {
+      buf.write(idx1);
+      continue;
+    }
+    final idx2 = easternArabic.indexOf(ch);
+    if (idx2 != -1) {
+      buf.write(idx2);
+      continue;
+    }
+    buf.write(ch);
+  }
+  return buf.toString();
+}
+
+class IraqPhoneValidation {
+  final bool valid;
+  final String normalized;
+  final String errorAr;
+  final String errorEn;
+
+  const IraqPhoneValidation({
+    required this.valid,
+    required this.normalized,
+    required this.errorAr,
+    required this.errorEn,
+  });
+}
+
+IraqPhoneValidation validateAndNormalizeIraqPhone(String raw) {
+  final cleaned = toAsciiDigits(raw).replaceAll(RegExp(r'[\s\-().]'), '').trim();
+  if (cleaned.isEmpty) {
+    return const IraqPhoneValidation(
+      valid: false,
+      normalized: '',
+      errorAr: 'يرجى إدخال رقم الهاتف العراقي (+964).',
+      errorEn: 'Please enter an Iraqi phone number (+964).',
+    );
+  }
+
+  if ((cleaned.startsWith('+') && !cleaned.startsWith('+964')) ||
+      (cleaned.startsWith('00') && !cleaned.startsWith('00964'))) {
+    return IraqPhoneValidation(
+      valid: false,
+      normalized: cleaned,
+      errorAr: 'يُقبل فقط أرقام العراق التي تبدأ بـ +964 (مثال: +964 750 123 4567).',
+      errorEn: 'Only Iraqi phone numbers (+964) are accepted (e.g. +964 750 123 4567).',
+    );
+  }
+
+  var local = cleaned;
+  if (local.startsWith('+964')) {
+    local = local.substring(4);
+  } else if (local.startsWith('00964')) {
+    local = local.substring(5);
+  } else if (local.startsWith('964')) {
+    local = local.substring(3);
+  }
+  if (local.startsWith('0')) {
+    local = local.substring(1);
+  }
+
+  if (!RegExp(r'^7[3-9]\d{8}$').hasMatch(local)) {
+    return IraqPhoneValidation(
+      valid: false,
+      normalized: cleaned,
+      errorAr: 'يرجى إدخال رقم عراقي صحيح من 10 أرقام بعد +964 (مثال: 750 123 4567).',
+      errorEn: 'Please enter a valid 10-digit Iraqi mobile number after +964 (e.g. 750 123 4567).',
+    );
+  }
+
+  return IraqPhoneValidation(
+    valid: true,
+    normalized: '+964$local',
+    errorAr: '',
+    errorEn: '',
+  );
+}
+
 String normalizePhone(String raw) {
-  return raw.replaceAll(RegExp(r'[\s\-()]'), '').trim();
+  final check = validateAndNormalizeIraqPhone(raw);
+  if (check.valid) return check.normalized;
+  return toAsciiDigits(raw).replaceAll(RegExp(r'[\s\-().]'), '').trim();
 }
 
 Future<void> launchExternalLink(String rawUrl) async {
@@ -1722,6 +1810,8 @@ class _BookingScreenState extends State<BookingScreen> {
   List<String> _bookedSlots = [];
   String? _activeBookingId;
   Map<String, dynamic>? _activeBookingDetails;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _bookingSub;
+  String? _lastKnownStatus;
 
   bool get isAr => widget.locale == 'ar';
 
@@ -1740,6 +1830,7 @@ class _BookingScreenState extends State<BookingScreen> {
 
   @override
   void dispose() {
+    _bookingSub?.cancel();
     _lookupController.dispose();
     _nameController.dispose();
     _phoneController.dispose();
@@ -1776,9 +1867,47 @@ class _BookingScreenState extends State<BookingScreen> {
     }
   }
 
+  void _listenToBookingStatus(String bookingId) {
+    _bookingSub?.cancel();
+    _bookingSub = firestore.collection('Appointments').doc(bookingId).snapshots().listen((snap) {
+      if (!mounted || !snap.exists) return;
+      final data = {'id': snap.id, ...?snap.data()};
+      final newStatus = (data['status'] ?? 'pending').toString();
+      final oldStatus = _lastKnownStatus;
+
+      setState(() {
+        _activeBookingDetails = data;
+        _lastKnownStatus = newStatus;
+      });
+
+      if (oldStatus != null && oldStatus != newStatus && newStatus == 'approved') {
+        setState(() {
+          _showConfetti = true;
+          _statusBanner = isAr
+              ? 'تمت الموافقة على موعدك وتأكيده من العيادة!'
+              : 'Your appointment has been approved and confirmed by the clinic!';
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: const Color(0xFF064E3B),
+            content: Text(
+              isAr
+                  ? 'تمت الموافقة على موعدك في عيادة د. مصطفى الرفاعي!'
+                  : 'Your appointment at Dr. Mustafa Al-Rifaie Clinic is approved!',
+              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+            ),
+            duration: const Duration(seconds: 4),
+          ),
+        );
+      }
+    });
+  }
+
   void _applyLoadedBooking(Map<String, dynamic> booking) {
-    _activeBookingId = booking['id']?.toString();
+    final id = booking['id']?.toString();
+    _activeBookingId = id;
     _activeBookingDetails = booking;
+    _lastKnownStatus = (booking['status'] ?? 'pending').toString();
     _nameController.text = (booking['patient_name'] ?? '').toString();
     _phoneController.text = (booking['phone'] ?? '').toString();
     _emailController.text = (booking['email'] ?? '').toString();
@@ -1793,6 +1922,9 @@ class _BookingScreenState extends State<BookingScreen> {
     final timeVal = (booking['appointment_time'] ?? '').toString();
     if (_timeSlots.contains(timeVal)) {
       _selectedTime = timeVal;
+    }
+    if (id != null && id.isNotEmpty) {
+      _listenToBookingStatus(id);
     }
   }
 
@@ -1853,8 +1985,9 @@ class _BookingScreenState extends State<BookingScreen> {
 
   Future<void> _handlePhoneLookup() async {
     final queryPhone = _lookupController.text.trim();
-    if (queryPhone.length < 6) {
-      setState(() => _lookupMessage = isAr ? 'أدخل رقم هاتف صحيح للبحث' : 'Enter a valid phone number');
+    final phoneCheck = validateAndNormalizeIraqPhone(queryPhone);
+    if (!phoneCheck.valid) {
+      setState(() => _lookupMessage = isAr ? phoneCheck.errorAr : phoneCheck.errorEn);
       return;
     }
     setState(() {
@@ -1863,7 +1996,7 @@ class _BookingScreenState extends State<BookingScreen> {
       _error = null;
     });
     try {
-      final found = await _findActiveByPhone(queryPhone);
+      final found = await _findActiveByPhone(phoneCheck.normalized);
       if (!mounted) return;
       if (found != null) {
         setState(() {
@@ -1896,7 +2029,15 @@ class _BookingScreenState extends State<BookingScreen> {
 
     setState(() => _isLoading = true);
     try {
-      final phoneClean = _phoneController.text.trim();
+      final phoneCheck = validateAndNormalizeIraqPhone(_phoneController.text);
+      if (!phoneCheck.valid) {
+        setState(() {
+          _isLoading = false;
+          _error = isAr ? phoneCheck.errorAr : phoneCheck.errorEn;
+        });
+        return;
+      }
+      final phoneClean = phoneCheck.normalized;
       final existing = await _findActiveByPhone(phoneClean);
       if (existing != null) {
         if (!mounted) return;
@@ -1943,10 +2084,12 @@ class _BookingScreenState extends State<BookingScreen> {
       setState(() {
         _activeBookingId = docRef.id;
         _activeBookingDetails = {'id': docRef.id, ...payload};
+        _lastKnownStatus = 'pending';
         _booked = true;
         _showConfetti = true;
         _isLoading = false;
       });
+      _listenToBookingStatus(docRef.id);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -2017,10 +2160,12 @@ class _BookingScreenState extends State<BookingScreen> {
     });
     try {
       await firestore.collection('Appointments').doc(_activeBookingId!).delete();
+      await _bookingSub?.cancel();
       if (!mounted) return;
       setState(() {
         _activeBookingId = null;
         _activeBookingDetails = null;
+        _lastKnownStatus = null;
         _booked = false;
         _isEditingActive = false;
         _confirmCancel = false;
@@ -2189,7 +2334,22 @@ class _BookingScreenState extends State<BookingScreen> {
                   const Divider(color: Colors.white10, height: 22),
                   _buildSummaryRow(isAr ? 'التاريخ والوقت:' : 'Date & Time:', '$dateStr @ $timeStr', valueColor: const Color(0xFF14D8FF)),
                   const Divider(color: Colors.white10, height: 22),
-                  _buildSummaryRow(isAr ? 'الحالة:' : 'Status:', isAr ? 'بانتظار التأكيد' : 'Pending', valueColor: Colors.greenAccent),
+                  Builder(builder: (context) {
+                    final statusVal = (_activeBookingDetails!['status'] ?? 'pending').toString();
+                    final statusLabel = switch (statusVal) {
+                      'approved' => isAr ? 'مؤكد من العيادة' : 'Approved by Clinic',
+                      'completed' => isAr ? 'مكتمل' : 'Completed',
+                      'cancelled' => isAr ? 'ملغي' : 'Cancelled',
+                      _ => isAr ? 'بانتظار التأكيد' : 'Pending Approval',
+                    };
+                    final statusColor = switch (statusVal) {
+                      'approved' => Colors.greenAccent,
+                      'cancelled' => Colors.redAccent,
+                      'completed' => const Color(0xFF14D8FF),
+                      _ => Colors.amberAccent,
+                    };
+                    return _buildSummaryRow(isAr ? 'الحالة:' : 'Status:', statusLabel, valueColor: statusColor);
+                  }),
                 ],
               ),
             ),
@@ -2464,13 +2624,17 @@ class _BookingScreenState extends State<BookingScreen> {
               controller: _phoneController,
               keyboardType: TextInputType.phone,
               decoration: InputDecoration(
-                labelText: isAr ? 'رقم الهاتف *' : 'Phone Number *',
+                labelText: isAr ? 'رقم الهاتف العراقي (+964) *' : 'Iraq Phone Number (+964) *',
+                hintText: '+964 750 123 4567',
+                helperText: isAr ? 'أرقام العراق فقط (+964) · بدون رمز OTP' : 'Iraq numbers only (+964) · No OTP needed',
                 prefixIcon: const Icon(Icons.phone_outlined, color: Color(0xFF14D8FF)),
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
               ),
-              validator: (val) => val == null || val.trim().length < 6
-                  ? (isAr ? 'الرجاء إدخال رقم هاتف صحيح' : 'Valid phone number required')
-                  : null,
+              validator: (val) {
+                final check = validateAndNormalizeIraqPhone(val ?? '');
+                if (!check.valid) return isAr ? check.errorAr : check.errorEn;
+                return null;
+              },
             ),
             const SizedBox(height: 12),
 
@@ -2859,11 +3023,16 @@ class _ContactScreenState extends State<ContactScreen> {
     setState(() => _sendError = null);
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
-    setState(() => _isSending = true);
     try {
+      final phoneCheck = validateAndNormalizeIraqPhone(_phoneController.text);
+      if (!phoneCheck.valid) {
+        setState(() => _sendError = isAr ? phoneCheck.errorAr : phoneCheck.errorEn);
+        return;
+      }
+      setState(() => _isSending = true);
       await firestore.collection('contact_messages').add({
         'name': _nameController.text.trim(),
-        'phone': _phoneController.text.trim(),
+        'phone': phoneCheck.normalized,
         'email': _emailController.text.trim().isEmpty ? null : _emailController.text.trim(),
         'subject': _subjectController.text.trim(),
         'message': _messageController.text.trim(),
@@ -3108,12 +3277,15 @@ class _ContactScreenState extends State<ContactScreen> {
                           controller: _phoneController,
                           keyboardType: TextInputType.phone,
                           decoration: InputDecoration(
-                            labelText: isAr ? 'رقم الهاتف *' : 'Phone Number *',
+                            labelText: isAr ? 'رقم الهاتف العراقي (+964) *' : 'Iraq Phone Number (+964) *',
+                            hintText: '+964 750 123 4567',
                             border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                           ),
-                          validator: (v) => v == null || v.trim().length < 6
-                              ? (isAr ? 'رقم الهاتف مطلوب' : 'Required')
-                              : null,
+                          validator: (v) {
+                            final check = validateAndNormalizeIraqPhone(v ?? '');
+                            if (!check.valid) return isAr ? check.errorAr : check.errorEn;
+                            return null;
+                          },
                         ),
                         const SizedBox(height: 10),
                         TextFormField(

@@ -12,6 +12,7 @@ import {
   deleteDoc,
   query,
   where,
+  onSnapshot,
   serverTimestamp,
 } from 'firebase/firestore';
 
@@ -180,8 +181,72 @@ export function getOrCreateDeviceId(): string {
   }
 }
 
+export function toAsciiDigits(raw: string): string {
+  return raw
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
+}
+
+export function validateAndNormalizeIraqPhone(raw: string): {
+  valid: boolean;
+  normalized: string;
+  errorAr: string;
+  errorEn: string;
+} {
+  const cleaned = toAsciiDigits(raw).replace(/[\s\-().]/g, '').trim();
+
+  if (!cleaned) {
+    return {
+      valid: false,
+      normalized: '',
+      errorAr: 'يرجى إدخال رقم الهاتف العراقي (+964).',
+      errorEn: 'Please enter an Iraqi phone number (+964).',
+    };
+  }
+
+  // Reject explicit non-Iraq international country codes
+  if (
+    (cleaned.startsWith('+') && !cleaned.startsWith('+964')) ||
+    (cleaned.startsWith('00') && !cleaned.startsWith('00964'))
+  ) {
+    return {
+      valid: false,
+      normalized: cleaned,
+      errorAr: 'يُقبل فقط أرقام العراق التي تبدأ بـ +964 (مثال: +964 750 123 4567).',
+      errorEn: 'Only Iraqi phone numbers (+964) are accepted (e.g. +964 750 123 4567).',
+    };
+  }
+
+  let local = cleaned;
+  if (local.startsWith('+964')) local = local.slice(4);
+  else if (local.startsWith('00964')) local = local.slice(5);
+  else if (local.startsWith('964')) local = local.slice(3);
+
+  if (local.startsWith('0')) {
+    local = local.slice(1);
+  }
+
+  if (!/^7[3-9]\d{8}$/.test(local)) {
+    return {
+      valid: false,
+      normalized: cleaned,
+      errorAr: 'يرجى إدخال رقم عراقي صحيح من 10 أرقام بعد +964 (مثال: 750 123 4567).',
+      errorEn: 'Please enter a valid 10-digit Iraqi mobile number after +964 (e.g. 750 123 4567).',
+    };
+  }
+
+  return {
+    valid: true,
+    normalized: `+964${local}`,
+    errorAr: '',
+    errorEn: '',
+  };
+}
+
 export function normalizePhone(raw: string): string {
-  return raw.replace(/[\s\-()]/g, '').trim();
+  const check = validateAndNormalizeIraqPhone(raw);
+  if (check.valid) return check.normalized;
+  return toAsciiDigits(raw).replace(/[\s\-().]/g, '').trim();
 }
 
 export async function getAppointment(id: string) {
@@ -268,7 +333,7 @@ export async function createAppointment(appointment: {
   const path = 'Appointments';
   try {
     const devId = appointment.device_id || getOrCreateDeviceId();
-    const cleanedPhone = appointment.phone.trim();
+    const cleanedPhone = normalizePhone(appointment.phone);
 
     // Anti-spam check directly against Firebase Firestore
     const existingByPhone = await findActiveAppointmentByPhone(cleanedPhone);
@@ -357,6 +422,26 @@ export async function cancelAppointment(id: string) {
       return { error: wrappedErr };
     }
   }
+}
+
+export function subscribeToAppointment(
+  id: string,
+  onUpdate: (data: Record<string, any> | null) => void
+): () => void {
+  const docRef = doc(db, 'Appointments', id);
+  return onSnapshot(
+    docRef,
+    (snap) => {
+      if (!snap.exists()) {
+        onUpdate(null);
+      } else {
+        onUpdate({ id: snap.id, ...snap.data() });
+      }
+    },
+    (err) => {
+      console.warn('Appointment real-time listener error:', err);
+    }
+  );
 }
 
 export async function submitContactMessage(msg: {
