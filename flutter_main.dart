@@ -370,6 +370,7 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
       'service-details': {'ar': 'تفاصيل الخدمة', 'en': 'Service Details'},
       'gallery': {'ar': 'معرض نجاحاتنا', 'en': 'Gallery'},
       'booking': {'ar': 'احجز موعدك', 'en': 'Booking'},
+      'map': {'ar': 'خريطة العيادة', 'en': 'Clinic Map'},
       'about': {'ar': 'عن الدكتور', 'en': 'About'},
       'contact': {'ar': 'تواصل معنا', 'en': 'Contact'},
       'philosophy_title': {'ar': 'فلسفة العيادة الذكية', 'en': 'Smart Clinical Philosophy'},
@@ -424,6 +425,12 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
         );
       case 'about':
         return AboutScreen(locale: _locale, doctors: _doctors);
+      case 'map':
+        return ClinicMapScreen(
+          locale: _locale,
+          settings: _settings,
+          onNavigate: _onNavigate,
+        );
       case 'contact':
         return ContactScreen(locale: _locale, settings: _settings);
       default:
@@ -571,7 +578,7 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [Color(0xFF0E1417), Color(0xFF080D0E)],
+              colors: [Color(0xFF000A12), Color(0xFF021622), Color(0xFF000508)],
             ),
           ),
           child: _renderContent(),
@@ -679,6 +686,7 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
                     _buildDrawerNavItem('services', Icons.bolt),
                     _buildDrawerNavItem('gallery', Icons.image_outlined),
                     _buildDrawerNavItem('booking', Icons.calendar_today_outlined),
+                    _buildDrawerNavItem('map', Icons.map_outlined),
                     _buildDrawerNavItem('about', Icons.person_outline),
                     _buildDrawerNavItem('contact', Icons.mail_outline),
                   ],
@@ -874,55 +882,34 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     final nameEn = (widget.doctor?['full_name_en'] ?? widget.settings?['clinic_name_en'] ?? 'Dr. Mustafa Al-Rifaie').toString();
     final phone = (widget.settings?['phone'] ?? '+964 750 123 4567').toString();
     final cleanTel = phone.replaceAll(RegExp(r'\s+'), '');
+    final screenHeight = MediaQuery.of(context).size.height;
+    final hudHeight = (screenHeight * 0.46).clamp(360.0, 480.0);
 
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
+      padding: const EdgeInsets.symmetric(vertical: 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Center(child: CustomPaint(size: const Size(64, 64), painter: ToothPainter())),
-          const SizedBox(height: 10),
-          Text(
-            isAr ? nameAr : nameEn,
-            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Colors.white),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 4),
-          Text(
-            isAr
-                ? (widget.doctor?['title_ar'] ?? 'طب وتجميل الأسنان').toString()
-                : (widget.doctor?['title_en'] ?? 'Dental Care & Aesthetics').toString(),
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF14D8FF)),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 18),
-
-          // Pulsing Neon HUD Stage with 5 separated interactive parts + Floating Quick Call button
+          // Full-Bleed Borderless Ambient Neon HUD Stage blending directly into background
           AnimatedBuilder(
             animation: _pulseController,
             builder: (context, child) {
               final t = _pulseController.value;
               return Container(
-                height: 290,
+                width: double.infinity,
+                height: hudHeight,
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(26),
-                  color: const Color(0xFF07131A).withOpacity(0.55),
-                  border: Border.all(
-                    color: Color.lerp(
-                      const Color(0xFF14D8FF).withOpacity(0.22),
-                      const Color(0xFF14D8FF).withOpacity(0.60),
-                      t,
-                    )!,
-                    width: 1.5,
+                  gradient: RadialGradient(
+                    center: Alignment.center,
+                    radius: 0.72 + (0.06 * t),
+                    colors: [
+                      const Color(0xFF14D8FF).withOpacity(0.15 + (0.08 * t)),
+                      const Color(0xFF14D8FF).withOpacity(0.05),
+                      Colors.transparent,
+                    ],
+                    stops: const [0.0, 0.46, 0.92],
                   ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFF14D8FF).withOpacity(0.10 + (0.18 * t)),
-                      blurRadius: 18 + (14 * t),
-                      spreadRadius: 1,
-                    ),
-                  ],
                 ),
                 child: child,
               );
@@ -930,14 +917,23 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
             child: Stack(
               alignment: Alignment.center,
               children: [
-                // Center glowing halo
+                // Outer ambient orbit ring
                 Container(
-                  width: 196,
-                  height: 196,
+                  width: 274,
+                  height: 274,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    border: Border.all(color: const Color(0xFF14D8FF).withOpacity(0.30), width: 1.5),
-                    boxShadow: [BoxShadow(color: const Color(0xFF14D8FF).withOpacity(0.12), blurRadius: 30)],
+                    border: Border.all(color: const Color(0xFF14D8FF).withOpacity(0.16), width: 1.0),
+                  ),
+                ),
+                // Inner glowing halo
+                Container(
+                  width: 218,
+                  height: 218,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: const Color(0xFF14D8FF).withOpacity(0.32), width: 1.5),
+                    boxShadow: [BoxShadow(color: const Color(0xFF14D8FF).withOpacity(0.14), blurRadius: 36)],
                   ),
                 ),
 
@@ -947,14 +943,14 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      _buildProfileImage(size: 146, borderWidth: 3),
-                      const SizedBox(height: 8),
+                      _buildProfileImage(size: 168, borderWidth: 3),
+                      const SizedBox(height: 10),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF14D8FF).withOpacity(0.15),
+                          color: const Color(0xFF14D8FF).withOpacity(0.16),
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: const Color(0xFF14D8FF).withOpacity(0.4)),
+                          border: Border.all(color: const Color(0xFF14D8FF).withOpacity(0.45)),
                         ),
                         child: Text(
                           isAr ? 'عن الدكتور' : 'About Doctor',
@@ -967,8 +963,8 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
 
                 // Part 1: Upper Left Icon -> Whitening
                 _buildOrbitNode(
-                  top: 18,
-                  left: 16,
+                  top: 24,
+                  left: 18,
                   icon: Icons.auto_awesome,
                   label: isAr ? 'تبييض' : 'Whitening',
                   onTap: () => widget.onNavigate('service-details', _findServiceId('white')),
@@ -976,8 +972,8 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
 
                 // Part 2: Lower Left Icon -> Implants
                 _buildOrbitNode(
-                  bottom: 18,
-                  left: 16,
+                  bottom: 28,
+                  left: 18,
                   icon: Icons.dns_outlined,
                   label: isAr ? 'زراعة' : 'Implants',
                   onTap: () => widget.onNavigate('service-details', _findServiceId('implant')),
@@ -985,8 +981,8 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
 
                 // Part 3: Upper Right Icon -> Aligners / Orthodontics
                 _buildOrbitNode(
-                  top: 18,
-                  right: 16,
+                  top: 24,
+                  right: 18,
                   icon: Icons.grid_on_outlined,
                   label: isAr ? 'تقويم' : 'Aligners',
                   onTap: () => widget.onNavigate('service-details', _findServiceId('aligner')),
@@ -994,8 +990,8 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
 
                 // Part 4: Lower Right Icon -> Veneers
                 _buildOrbitNode(
-                  bottom: 58,
-                  right: 16,
+                  bottom: 70,
+                  right: 18,
                   icon: Icons.shield_outlined,
                   label: isAr ? 'فينير' : 'Veneers',
                   onTap: () => widget.onNavigate('service-details', _findServiceId('veneer')),
@@ -1003,19 +999,19 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
 
                 // Floating Quick Call Button inside HUD
                 Positioned(
-                  bottom: 12,
-                  right: 12,
+                  bottom: 14,
+                  right: 18,
                   child: GestureDetector(
                     onTap: () => launchExternalLink('tel:$cleanTel'),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(12),
                         gradient: const LinearGradient(colors: [Color(0xFF03D4ED), Color(0xFF14D8FF)]),
                         boxShadow: [
                           BoxShadow(
                             color: const Color(0xFF14D8FF).withOpacity(0.45),
-                            blurRadius: 14,
+                            blurRadius: 16,
                             offset: const Offset(0, 3),
                           ),
                         ],
@@ -1042,174 +1038,181 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
             ),
           ),
 
-          const SizedBox(height: 16),
-          Text(
-            isAr
-                ? (widget.settings?['slogan_ar'] ?? 'إبتسامة صحية.. مظهر أجمل.. حياة أفضل').toString()
-                : (widget.settings?['slogan_en'] ?? 'Healthy smile.. Beautiful look.. Better life').toString(),
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 20),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            child: Column(
+              children: [
+                const SizedBox(height: 12),
+                Text(
+                  isAr
+                      ? (widget.settings?['slogan_ar'] ?? 'إبتسامة صحية.. مظهر أجمل.. حياة أفضل').toString()
+                      : (widget.settings?['slogan_en'] ?? 'Healthy smile.. Beautiful look.. Better life').toString(),
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 20),
 
-          // 4 Quick Service Cards
-          Row(
-            children: [
-              _buildServiceCard(
-                arLabel: 'تبييض الأسنان',
-                enLabel: 'Whitening',
-                icon: Icons.auto_awesome,
-                onTap: () => widget.onNavigate('service-details', _findServiceId('white')),
-              ),
-              _buildServiceCard(
-                arLabel: 'الفينير',
-                enLabel: 'Veneers',
-                icon: Icons.shield_outlined,
-                onTap: () => widget.onNavigate('service-details', _findServiceId('veneer')),
-              ),
-              _buildServiceCard(
-                arLabel: 'زراعة الأسنان',
-                enLabel: 'Implants',
-                icon: Icons.dns_outlined,
-                onTap: () => widget.onNavigate('service-details', _findServiceId('implant')),
-              ),
-              _buildServiceCard(
-                arLabel: 'تقويم الأسنان',
-                enLabel: 'Aligners',
-                icon: Icons.grid_on_outlined,
-                onTap: () => widget.onNavigate('service-details', _findServiceId('aligner')),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 16),
-
-          // Portals to All Services & Cases Gallery
-          Row(
-            children: [
-              Expanded(
-                child: GestureDetector(
-                  onTap: () => widget.onNavigate('services'),
-                  child: Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF09151C).withOpacity(0.85),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: const Color(0xFF14D8FF).withOpacity(0.22)),
+                // 4 Quick Service Cards
+                Row(
+                  children: [
+                    _buildServiceCard(
+                      arLabel: 'تبييض الأسنان',
+                      enLabel: 'Whitening',
+                      icon: Icons.auto_awesome,
+                      onTap: () => widget.onNavigate('service-details', _findServiceId('white')),
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Icon(Icons.medical_services_outlined, color: Color(0xFF14D8FF), size: 20),
-                        const SizedBox(height: 8),
-                        Text(
-                          isAr ? 'جميع الخدمات الطبية' : 'All Clinical Services',
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white),
+                    _buildServiceCard(
+                      arLabel: 'الفينير',
+                      enLabel: 'Veneers',
+                      icon: Icons.shield_outlined,
+                      onTap: () => widget.onNavigate('service-details', _findServiceId('veneer')),
+                    ),
+                    _buildServiceCard(
+                      arLabel: 'زراعة الأسنان',
+                      enLabel: 'Implants',
+                      icon: Icons.dns_outlined,
+                      onTap: () => widget.onNavigate('service-details', _findServiceId('implant')),
+                    ),
+                    _buildServiceCard(
+                      arLabel: 'تقويم الأسنان',
+                      enLabel: 'Aligners',
+                      icon: Icons.grid_on_outlined,
+                      onTap: () => widget.onNavigate('service-details', _findServiceId('aligner')),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 16),
+
+                // Portals to All Services & Cases Gallery
+                Row(
+                  children: [
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () => widget.onNavigate('services'),
+                        child: Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF09151C).withOpacity(0.85),
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: const Color(0xFF14D8FF).withOpacity(0.22)),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Icon(Icons.medical_services_outlined, color: Color(0xFF14D8FF), size: 20),
+                              const SizedBox(height: 8),
+                              Text(
+                                isAr ? 'جميع الخدمات الطبية' : 'All Clinical Services',
+                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white),
+                              ),
+                              Text(
+                                '${widget.services.length}+ ${isAr ? 'خدمة متوفرة' : 'Services'}',
+                                style: const TextStyle(fontSize: 10, color: Color(0xFF859398)),
+                              ),
+                            ],
+                          ),
                         ),
-                        Text(
-                          '${widget.services.length}+ ${isAr ? 'خدمة متوفرة' : 'Services'}',
-                          style: const TextStyle(fontSize: 10, color: Color(0xFF859398)),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () => widget.onNavigate('gallery'),
+                        child: Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF09151C).withOpacity(0.85),
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: Colors.purpleAccent.withOpacity(0.25)),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Icon(Icons.photo_library_outlined, color: Colors.purpleAccent, size: 20),
+                              const SizedBox(height: 8),
+                              Text(
+                                isAr ? 'معرض الصور والحالات' : 'Cases Gallery',
+                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white),
+                              ),
+                              Text(
+                                isAr ? 'نتائج حقيقية قبل وبعد' : 'Before & After cases',
+                                style: const TextStyle(fontSize: 10, color: Color(0xFF859398)),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 20),
+
+                // Primary Booking CTA
+                GestureDetector(
+                  onTap: () => widget.onNavigate('booking'),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 20),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFF14D8FF).withOpacity(0.35),
+                          blurRadius: 15,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                      gradient: const LinearGradient(colors: [Color(0xFF03D4ED), Color(0xFF14D8FF)]),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              isAr ? 'احجز موعدك الآن' : 'Book Your Appointment Now',
+                              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: Color(0xFF001F27)),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              isAr ? 'حجز مباشر ومربوط بالعيادة' : 'Direct live scheduling with the clinic',
+                              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF001F27)),
+                            ),
+                          ],
+                        ),
+                        Container(
+                          width: 42,
+                          height: 42,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.18),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Center(child: Icon(Icons.calendar_month, color: Color(0xFF001F27), size: 24)),
                         ),
                       ],
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: GestureDetector(
-                  onTap: () => widget.onNavigate('gallery'),
-                  child: Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF09151C).withOpacity(0.85),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: Colors.purpleAccent.withOpacity(0.25)),
+
+                const SizedBox(height: 20),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Text('✦', style: TextStyle(color: Color(0xFF14D8FF), fontSize: 14)),
+                    const SizedBox(width: 8),
+                    Text(
+                      isAr ? 'نهتم بابتسامتك' : 'We care about your smile',
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.white),
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Icon(Icons.photo_library_outlined, color: Colors.purpleAccent, size: 20),
-                        const SizedBox(height: 8),
-                        Text(
-                          isAr ? 'معرض الصور والحالات' : 'Cases Gallery',
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white),
-                        ),
-                        Text(
-                          isAr ? 'نتائج حقيقية قبل وبعد' : 'Before & After cases',
-                          style: const TextStyle(fontSize: 10, color: Color(0xFF859398)),
-                        ),
-                      ],
-                    ),
-                  ),
+                    const SizedBox(width: 8),
+                    const Text('✦', style: TextStyle(color: Color(0xFF14D8FF), fontSize: 14)),
+                  ],
                 ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 20),
-
-          // Primary Booking CTA
-          GestureDetector(
-            onTap: () => widget.onNavigate('booking'),
-            child: Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 20),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(0xFF14D8FF).withOpacity(0.35),
-                    blurRadius: 15,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-                gradient: const LinearGradient(colors: [Color(0xFF03D4ED), Color(0xFF14D8FF)]),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        isAr ? 'احجز موعدك الآن' : 'Book Your Appointment Now',
-                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: Color(0xFF001F27)),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        isAr ? 'حجز مباشر ومربوط بالعيادة' : 'Direct live scheduling with the clinic',
-                        style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF001F27)),
-                      ),
-                    ],
-                  ),
-                  Container(
-                    width: 42,
-                    height: 42,
-                    decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.18),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Center(child: Icon(Icons.calendar_month, color: Color(0xFF001F27), size: 24)),
-                  ),
-                ],
-              ),
+              ],
             ),
-          ),
-
-          const SizedBox(height: 20),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Text('✦', style: TextStyle(color: Color(0xFF14D8FF), fontSize: 14)),
-              const SizedBox(width: 8),
-              Text(
-                isAr ? 'نهتم بابتسامتك' : 'We care about your smile',
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.white),
-              ),
-              const SizedBox(width: 8),
-              const Text('✦', style: TextStyle(color: Color(0xFF14D8FF), fontSize: 14)),
-            ],
           ),
         ],
       ),
@@ -1236,17 +1239,17 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 50,
-              height: 50,
+              width: 54,
+              height: 54,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: const Color(0xFF09151C).withOpacity(0.95),
-                border: Border.all(color: const Color(0xFF14D8FF).withOpacity(0.65), width: 1.5),
+                color: const Color(0xFF061822).withOpacity(0.82),
+                border: Border.all(color: const Color(0xFF14D8FF).withOpacity(0.5), width: 1.5),
                 boxShadow: [
-                  BoxShadow(color: const Color(0xFF14D8FF).withOpacity(0.25), blurRadius: 10),
+                  BoxShadow(color: const Color(0xFF14D8FF).withOpacity(0.28), blurRadius: 14),
                 ],
               ),
-              child: Center(child: Icon(icon, color: const Color(0xFF14D8FF), size: 22)),
+              child: Center(child: Icon(icon, color: const Color(0xFF14D8FF), size: 24)),
             ),
             const SizedBox(height: 4),
             Text(
@@ -3432,6 +3435,435 @@ class _ContactScreenState extends State<ContactScreen> {
   }
 }
 
+class ClinicMapScreen extends StatefulWidget {
+  final String locale;
+  final Map<String, dynamic>? settings;
+  final Function(String, {String? serviceId}) onNavigate;
+
+  const ClinicMapScreen({
+    super.key,
+    required this.locale,
+    this.settings,
+    required this.onNavigate,
+  });
+
+  @override
+  State<ClinicMapScreen> createState() => _ClinicMapScreenState();
+}
+
+class _ClinicMapScreenState extends State<ClinicMapScreen> {
+  final TransformationController _mapController = TransformationController();
+  bool _copied = false;
+  bool _satelliteMode = false;
+
+  bool get isAr => widget.locale == 'ar';
+
+  @override
+  void dispose() {
+    _mapController.dispose();
+    super.dispose();
+  }
+
+  void _resetZoom() {
+    _mapController.value = Matrix4.identity();
+  }
+
+  Future<void> _copyAddress(String address) async {
+    await Clipboard.setData(ClipboardData(text: address));
+    if (!mounted) return;
+    setState(() => _copied = true);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(isAr ? 'تم نسخ عنوان العيادة' : 'Clinic address copied'),
+        backgroundColor: const Color(0xFF0A2A36),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+    Future.delayed(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _copied = false);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final clinicName = (isAr
+            ? (widget.settings?['clinic_name_ar'] ?? 'عيادة د. مصطفى الرفاعي لطب وتجميل الأسنان')
+            : (widget.settings?['clinic_name_en'] ?? 'Dr. Mustafa Al-Rifaie Dental Clinic'))
+        .toString();
+    final address = (isAr
+            ? (widget.settings?['address_ar'] ?? 'شارع ماجدي مول، عمارة sare المركزية، أربيل، إقليم كردستان، العراق')
+            : (widget.settings?['address_en'] ?? 'Majidi Mall Street, Sare Pharmacy Tower, Erbil, Kurdistan Region, Iraq'))
+        .toString();
+    final phone = (widget.settings?['phone'] ?? '+964 750 123 4567').toString();
+    final cleanTel = phone.replaceAll(RegExp(r'\s+'), '');
+    final mapUrl = (widget.settings?['google_map'] ??
+            'https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(address)}')
+        .toString();
+
+    final rawHours = (isAr
+            ? (widget.settings?['working_hours_ar'] ??
+                'السبت - الخميس: ٩:٠٠ صباحاً - ٨:٠٠ مساءً\nالجمعة: ٢:٠٠ مساءً - ٨:٠٠ مساءً')
+            : (widget.settings?['working_hours_en'] ??
+                'Sat - Thu: 9:00 AM - 8:00 PM\nFriday: 2:00 PM - 8:00 PM'))
+        .toString();
+    final hoursLines = rawHours
+        .split(RegExp(r'\r?\n|\|'))
+        .map((l) => l.trim())
+        .where((l) => l.isNotEmpty)
+        .toList();
+
+    return SingleChildScrollView(
+      physics: const BouncingScrollPhysics(),
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      isAr ? 'خريطة الموقع والوصول للعيادة' : 'Clinic Location & Navigation',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF14D8FF),
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      clinicName,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w900,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              OutlinedButton.icon(
+                onPressed: () => setState(() => _satelliteMode = !_satelliteMode),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFF14D8FF),
+                  side: BorderSide(color: const Color(0xFF14D8FF).withOpacity(0.35)),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                icon: const Icon(Icons.layers_outlined, size: 15),
+                label: Text(
+                  _satelliteMode
+                      ? (isAr ? 'تضاريس' : 'Terrain')
+                      : (isAr ? 'تخطيطي' : 'Vector'),
+                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+
+          // Interactive Zoomable Clinic Map Viewport
+          Container(
+            height: 290,
+            decoration: BoxDecoration(
+              color: _satelliteMode ? const Color(0xFF0A1D24) : const Color(0xFF071117),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: const Color(0xFF14D8FF).withOpacity(0.3)),
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFF14D8FF).withOpacity(0.1),
+                  blurRadius: 24,
+                  spreadRadius: 1,
+                ),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(20),
+              child: Stack(
+                children: [
+                  InteractiveViewer(
+                    transformationController: _mapController,
+                    minScale: 0.85,
+                    maxScale: 3.5,
+                    child: SizedBox.expand(
+                      child: CustomPaint(
+                        painter: _ClinicMapGridPainter(satelliteMode: _satelliteMode),
+                        child: Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF071319).withOpacity(0.92),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(color: const Color(0xFF14D8FF).withOpacity(0.55)),
+                                ),
+                                child: Text(
+                                  clinicName,
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Container(
+                                width: 42,
+                                height: 42,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: const Color(0xFF14D8FF),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: const Color(0xFF14D8FF).withOpacity(0.55),
+                                      blurRadius: 18,
+                                      spreadRadius: 3,
+                                    ),
+                                  ],
+                                ),
+                                child: const Icon(
+                                  Icons.location_on,
+                                  color: Color(0xFF001F27),
+                                  size: 24,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    bottom: 12,
+                    left: 12,
+                    child: GestureDetector(
+                      onTap: _resetZoom,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF081319).withOpacity(0.92),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFF14D8FF).withOpacity(0.4)),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.my_location, size: 15, color: Color(0xFF14D8FF)),
+                            const SizedBox(width: 6),
+                            Text(
+                              isAr ? 'موقع العيادة' : 'Recenter',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF14D8FF),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    top: 12,
+                    right: 12,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF081319).withOpacity(0.85),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: Colors.white12),
+                      ),
+                      child: Text(
+                        isAr ? 'أربيل - العراق' : 'Erbil, Iraq',
+                        style: const TextStyle(fontSize: 10, color: Color(0xFFBBC9CE), fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 16),
+
+          // Clinic Address + Open Directions Card
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.03),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.white12),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.location_on_outlined, color: Color(0xFF14D8FF), size: 18),
+                        const SizedBox(width: 8),
+                        Text(
+                          isAr ? 'عنوان العيادة' : 'Clinic Address',
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF14D8FF)),
+                        ),
+                      ],
+                    ),
+                    TextButton.icon(
+                      onPressed: () => _copyAddress(address),
+                      style: TextButton.styleFrom(
+                        foregroundColor: Colors.white70,
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      ),
+                      icon: Icon(_copied ? Icons.check : Icons.copy, size: 14, color: _copied ? Colors.greenAccent : Colors.white70),
+                      label: Text(
+                        _copied ? (isAr ? 'تم النسخ' : 'Copied') : (isAr ? 'نسخ' : 'Copy'),
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  address,
+                  style: const TextStyle(fontSize: 13, color: Color(0xFFDDE4E6), height: 1.5),
+                ),
+                const SizedBox(height: 14),
+                ElevatedButton.icon(
+                  onPressed: () => launchExternalLink(mapUrl),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF14D8FF),
+                    foregroundColor: const Color(0xFF001F27),
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  icon: const Icon(Icons.directions_outlined, size: 18),
+                  label: Text(
+                    isAr ? 'فتح الملاحة في خرائط Google' : 'Open Navigation in Google Maps',
+                    style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 14),
+
+          // Working Hours & Quick Actions
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.03),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.white12),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.schedule, color: Color(0xFF14D8FF), size: 17),
+                    const SizedBox(width: 8),
+                    Text(
+                      isAr ? 'ساعات العمل' : 'Working Hours',
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF14D8FF)),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                ...hoursLines.map((line) => Padding(
+                      padding: const EdgeInsets.only(bottom: 5),
+                      child: Text(line, style: const TextStyle(fontSize: 12, color: Color(0xFFBBC9CE), height: 1.4)),
+                    )),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => launchExternalLink('tel:$cleanTel'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          side: const BorderSide(color: Colors.white24),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                        icon: const Icon(Icons.phone_outlined, size: 16, color: Color(0xFF14D8FF)),
+                        label: Text(isAr ? 'اتصال' : 'Call', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: () => widget.onNavigate('booking'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF03D4ED),
+                          foregroundColor: const Color(0xFF001F27),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                        icon: const Icon(Icons.calendar_today_outlined, size: 15),
+                        label: Text(isAr ? 'احجز موعداً' : 'Book Visit', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12)),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ClinicMapGridPainter extends CustomPainter {
+  final bool satelliteMode;
+
+  const _ClinicMapGridPainter({required this.satelliteMode});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final gridPaint = Paint()
+      ..color = (satelliteMode ? Colors.tealAccent : const Color(0xFF14D8FF)).withOpacity(0.10)
+      ..strokeWidth = 1.0;
+
+    const step = 32.0;
+    for (double x = 0; x < size.width; x += step) {
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), gridPaint);
+    }
+    for (double y = 0; y < size.height; y += step) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
+    }
+
+    final roadPaint = Paint()
+      ..color = (satelliteMode ? const Color(0xFF34D399) : const Color(0xFF14D8FF)).withOpacity(0.24)
+      ..strokeWidth = 4.0
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+
+    final mainRoad = Path()
+      ..moveTo(0, size.height * 0.62)
+      ..quadraticBezierTo(size.width * 0.45, size.height * 0.48, size.width, size.height * 0.36);
+    canvas.drawPath(mainRoad, roadPaint);
+
+    final crossRoad = Path()
+      ..moveTo(size.width * 0.38, 0)
+      ..quadraticBezierTo(size.width * 0.50, size.height * 0.52, size.width * 0.64, size.height);
+    canvas.drawPath(crossRoad, roadPaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _ClinicMapGridPainter oldDelegate) =>
+      oldDelegate.satelliteMode != satelliteMode;
+}
+
 class ConfettiBurstOverlay extends StatefulWidget {
   final VoidCallback? onComplete;
 
@@ -3561,4 +3993,5 @@ class _ConfettiPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _ConfettiPainter oldDelegate) => oldDelegate.progress != progress;
 }
+
 

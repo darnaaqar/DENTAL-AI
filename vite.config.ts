@@ -64,7 +64,7 @@ export default defineConfig(() => {
           runtimeCaching: [
             {
               urlPattern:
-                /^https:\/\/(firestore\.googleapis\.com|.*\.firebaseio\.com|identitytoolkit\.googleapis\.com|securetoken\.googleapis\.com)\/.*/i,
+                /^https:\/\/(firestore\.googleapis\.com|.*\.firebaseio\.com|identitytoolkit\.googleapis\.com|securetoken\.googleapis\.com|maps\.googleapis\.com|places\.googleapis\.com|routes\.googleapis\.com)\/.*/i,
               handler: 'NetworkOnly',
             },
           ],
@@ -75,6 +75,14 @@ export default defineConfig(() => {
         },
       }),
     ],
+    define:
+      !process.env.VITE_GOOGLE_MAPS_API_KEY && process.env.GOOGLE_MAPS_API_KEY
+        ? {
+            'import.meta.env.VITE_GOOGLE_MAPS_API_KEY': JSON.stringify(
+              process.env.GOOGLE_MAPS_API_KEY,
+            ),
+          }
+        : undefined,
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),

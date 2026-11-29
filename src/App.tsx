@@ -6,6 +6,7 @@ import About from './components/About';
 import Gallery from './components/Gallery';
 import Contact from './components/Contact';
 import Booking from './components/Booking';
+import ClinicMap from './components/ClinicMap';
 import ServiceDetails from './components/ServiceDetails';
 import PWAInstallButton from './components/PWAInstallButton';
 import {
@@ -51,6 +52,13 @@ export default function App() {
 
   const [selectedServiceId, setSelectedServiceId] = useState<string | null>(null);
   const [preselectedBookingServiceId, setPreselectedBookingServiceId] = useState<string | null>(null);
+  const [hasGmpQuotaExceeded, setHasGmpQuotaExceeded] = useState(false);
+
+  useEffect(() => {
+    const onQuotaExceeded = () => setHasGmpQuotaExceeded(true);
+    window.addEventListener('gmp-quota-exceeded', onQuotaExceeded);
+    return () => window.removeEventListener('gmp-quota-exceeded', onQuotaExceeded);
+  }, []);
 
   const handleNavigate = (tab: Tab, serviceId?: string) => {
     if (tab === 'service-details' && serviceId) {
@@ -116,6 +124,11 @@ export default function App() {
       icon: Calendar,
     },
     {
+      id: 'map' as Tab,
+      label: isAr ? 'خريطة العيادة' : 'Clinic Map',
+      icon: MapPin,
+    },
+    {
       id: 'about' as Tab,
       label: isAr ? 'عن الدكتور' : 'About Doctor',
       icon: User,
@@ -152,6 +165,8 @@ export default function App() {
         return <Contact locale={locale} settings={settings} />;
       case 'booking': 
         return <Booking locale={locale} doctor={activeDoctor} services={servicesList} preselectedServiceId={preselectedBookingServiceId || undefined} />;
+      case 'map':
+        return <ClinicMap locale={locale} settings={settings} onNavigate={handleNavigate} />;
       default: 
         return <Home onNavigate={handleNavigate} locale={locale} settings={settings} doctor={activeDoctor} services={servicesList} />;
     }
@@ -242,6 +257,12 @@ export default function App() {
           subtitle: isAr ? 'مستعدون لخدمتك دائماً' : 'Ready to serve you anytime',
           showBack: true,
         };
+      case 'map':
+        return {
+          title: isAr ? 'خريطة العيادة' : 'Clinic Map',
+          subtitle: isAr ? 'الموقع والمسار المباشر' : 'Location & live directions',
+          showBack: true,
+        };
       default:
         return {
           title: isAr ? 'د. مصطفى الرفاعي' : 'Dr. Mustafa Al-Rifaie',
@@ -255,6 +276,22 @@ export default function App() {
 
   return (
     <div className="flex flex-col h-screen bg-gradient-to-b from-[#000a12] via-[#001724] to-[#000508] text-[#dde4e6] font-sans overflow-hidden" dir={isAr ? 'rtl' : 'ltr'}>
+      {hasGmpQuotaExceeded && (
+        <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm" dir="ltr">
+          <span>
+            Google Maps Platform quota reached. If you are the app owner, visit{' '}
+            <a
+              href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline font-semibold text-amber-950 hover:text-amber-800"
+            >
+              maps developer site
+            </a>{' '}
+            for instructions to update your account.
+          </span>
+        </div>
+      )}
       
       {/* iOS-Style Status Bar and Header Container (Always left-to-right to match native phone frame design in the image) */}
       <div className="w-full bg-[#000a12]/60 backdrop-blur-md shrink-0 z-40 flex flex-col" dir="ltr">
@@ -530,7 +567,7 @@ export default function App() {
                     onClick={(e) => {
                       e.preventDefault();
                       setIsDrawerOpen(false);
-                      setActiveTab('contact');
+                      handleNavigate('map');
                     }}
                     className="flex items-center gap-3 p-3 rounded-xl bg-white/5 border border-white/5 hover:border-accent/30 transition-all cursor-pointer"
                   >

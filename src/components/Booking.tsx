@@ -631,18 +631,22 @@ export default function Booking({ locale, doctor, services, preselectedServiceId
           </div>
         )}
 
-        <div className="glass-card p-6 rounded-2xl border border-white/10 text-center space-y-3">
-          <div className="w-12 h-12 bg-accent/10 border border-accent/30 rounded-full flex items-center justify-center text-accent mx-auto">
-            <CheckCircle2 size={24} />
+        <div className="flex items-center justify-center py-2">
+          <div
+            className={`w-16 h-16 rounded-2xl flex items-center justify-center border shadow-[0_0_24px_rgba(20,216,255,0.2)] ${
+              activeBooking.status === 'approved'
+                ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-400 shadow-[0_0_24px_rgba(52,211,153,0.28)]'
+                : 'bg-accent/12 border-accent/40 text-accent'
+            }`}
+            aria-label={getStatusLabel(activeBooking.status)}
+            title={getStatusLabel(activeBooking.status)}
+          >
+            {activeBooking.status === 'approved' ? (
+              <CheckCircle2 size={32} />
+            ) : (
+              <CalendarIcon size={30} />
+            )}
           </div>
-          <h2 className="text-lg font-extrabold text-white">
-            {isAr ? 'لديك موعد نشط مسجل' : 'Active Appointment Found'}
-          </h2>
-          <p className="text-xs text-[#859398] max-w-md mx-auto leading-relaxed">
-            {isAr
-              ? 'يمكنك تعديل التاريخ والوقت والخدمة أو إلغاء الحجز مباشرة من هنا.'
-              : 'You can reschedule your date, time, or service, or cancel your appointment directly below.'}
-          </p>
         </div>
 
         <section className="space-y-3">
