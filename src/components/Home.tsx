@@ -3,6 +3,7 @@ import {motion, AnimatePresence} from 'motion/react';
 import {X, ExternalLink, Globe, Shield, RefreshCw, MessageSquare, Phone, Calendar, MapPin} from 'lucide-react';
 import {Tab} from '../types';
 import doctorImage from '../assets/images/doctor_mustafa_uploaded.png';
+import PWAInstallButton from './PWAInstallButton';
 
 interface HomeProps {
   onNavigate: (tab: Tab, serviceId?: string) => void;
@@ -92,14 +93,32 @@ export default function Home({onNavigate, locale, settings, doctor, services}: H
       {/* Interactive 3D Holographic Stage */}
       <section className="relative h-[340px] flex items-center justify-center overflow-hidden">
         {/* HUD Scan Effect Container - Interactive Trigger Layer */}
-        <div 
+        <motion.div 
           id="hud-trigger-layer"
           onClick={() => setIsPopupOpen(true)}
-          className="absolute inset-0 cursor-pointer pointer-events-auto opacity-20 hover:opacity-40 hover:bg-[#14d8ff]/5 active:bg-[#14d8ff]/10 transition-all duration-300 z-30 group"
+          animate={{
+            boxShadow: [
+              'inset 0 0 22px rgba(20,216,255,0.08), 0 0 12px rgba(20,216,255,0.12)',
+              'inset 0 0 42px rgba(20,216,255,0.24), 0 0 28px rgba(20,216,255,0.34)',
+              'inset 0 0 22px rgba(20,216,255,0.08), 0 0 12px rgba(20,216,255,0.12)'
+            ],
+            borderColor: [
+              'rgba(20,216,255,0.18)',
+              'rgba(20,216,255,0.52)',
+              'rgba(20,216,255,0.18)'
+            ]
+          }}
+          transition={{duration: 3.2, repeat: Infinity, ease: "easeInOut"}}
+          className="absolute inset-0 rounded-3xl border border-[#14d8ff]/20 hover:bg-[#14d8ff]/[0.05] active:bg-[#14d8ff]/10 cursor-pointer pointer-events-auto transition-colors duration-300 z-10 group overflow-hidden"
           title={isAr ? "اضغط لفتح البوابة الإلكترونية" : "Click to open digital portal"}
         >
-          <div className="absolute inset-0 hud-scanline"></div>
-          <div className="scan-animation"></div>
+          <div className="absolute inset-0 hud-scanline opacity-20 group-hover:opacity-40 transition-opacity duration-300 pointer-events-none"></div>
+          <div className="scan-animation opacity-35 group-hover:opacity-65 rounded-3xl border border-[#14d8ff]/25 shadow-[inset_0_0_24px_rgba(20,216,255,0.14)] pointer-events-none transition-opacity duration-300">
+            <span className="absolute top-2.5 left-2.5 w-4 h-4 border-t-2 border-l-2 border-[#14d8ff]/80 rounded-tl-lg"></span>
+            <span className="absolute top-2.5 right-2.5 w-4 h-4 border-t-2 border-r-2 border-[#14d8ff]/80 rounded-tr-lg"></span>
+            <span className="absolute bottom-2.5 left-2.5 w-4 h-4 border-b-2 border-l-2 border-[#14d8ff]/80 rounded-bl-lg"></span>
+            <span className="absolute bottom-2.5 right-2.5 w-4 h-4 border-b-2 border-r-2 border-[#14d8ff]/80 rounded-br-lg"></span>
+          </div>
           
           {/* Subtle Hover Tooltip / Pulse Indicator */}
           <div className="absolute bottom-12 left-1/2 -translate-x-1/2 bg-[#09151c]/95 border border-[#14d8ff]/40 px-3 py-1.5 rounded-full flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none shadow-[0_0_12px_rgba(20,216,255,0.3)]">
@@ -108,7 +127,22 @@ export default function Home({onNavigate, locale, settings, doctor, services}: H
               {isAr ? "زيارة موقع العيادة" : "Visit Clinical Website"}
             </span>
           </div>
-        </div>
+
+          {/* Floating Quick Call Button */}
+          <a
+            href={`tel:${(settings?.phone || '+964661234567').replace(/\s+/g, '')}`}
+            onClick={(e) => e.stopPropagation()}
+            aria-label={isAr ? 'اتصال سريع بالعيادة' : 'Quick Call Clinic'}
+            className="absolute bottom-3 right-3 z-40 pointer-events-auto flex items-center gap-2 px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#03d4ed] to-[#14d8ff] text-[#001f27] font-extrabold text-[11px] shadow-[0_0_18px_rgba(20,216,255,0.55)] border border-white/40 hover:brightness-110 hover:scale-105 active:scale-95 transition-all duration-200"
+          >
+            <span className="relative flex h-2 w-2">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#001f27]/50 opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-[#001f27]"></span>
+            </span>
+            <Phone size={13} className="stroke-[2.5]" />
+            <span>{isAr ? 'اتصال سريع' : 'Quick Call'}</span>
+          </a>
+        </motion.div>
 
         {/* Concentric glowing rings stage */}
         <div className="absolute bottom-4 w-full flex flex-col items-center justify-center pointer-events-none z-10">
@@ -151,17 +185,23 @@ export default function Home({onNavigate, locale, settings, doctor, services}: H
         <motion.div 
           animate={{rotate: 360}}
           transition={{duration: 25, repeat: Infinity, ease: "linear"}}
-          className="absolute w-[320px] h-[320px] flex items-center justify-center opacity-25 pointer-events-none z-0"
+          className="absolute w-[310px] h-[310px] flex items-center justify-center opacity-30 pointer-events-none z-0"
         >
-          <img 
-            src="https://lh3.googleusercontent.com/aida-public/AB6AXuDh4lb4p54bnmUtkV_mfM7kl1ekflE8O7EThW8Jtx7JY4FX7Agi2SIV_d97GJRtwR0unjCwvpWE7oZCXPmez50-j_UY2ndV71pfXPxndDJgxnGIRsCU-gAEuNK3iKNARZO-TWctfaviPcZfAs-qNEcrBzN2Ke2K12TAz8wA2DzsPZwA-ux9zK_GXpznrB_P9vLP8vIYafXbjexhpWCULunwg_M3I-qRw7n9SgsA71pQMdqs6ALdigSAkM3YsXz7MSsJEjUCjnf_zH0"
-            className="w-full h-full scale-105 filter drop-shadow-[0_0_20px_rgba(20,216,255,0.45)]"
-            alt="HUD Background"
-          />
+          <svg viewBox="0 0 200 200" className="w-full h-full text-[#14d8ff] drop-shadow-[0_0_16px_rgba(20,216,255,0.45)]" fill="none">
+            <circle cx="100" cy="100" r="94" stroke="currentColor" strokeWidth="1" strokeDasharray="8 6" />
+            <circle cx="100" cy="100" r="82" stroke="currentColor" strokeWidth="1.5" strokeDasharray="36 14 10 14" />
+            <circle cx="100" cy="100" r="68" stroke="currentColor" strokeWidth="0.75" strokeDasharray="2 5" opacity="0.75" />
+            <path d="M100 2 V12 M100 188 V198 M2 100 H12 M188 100 H198" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+          </svg>
         </motion.div>
 
-        {/* Central Round Doctor Portrait */}
-        <motion.div 
+        {/* Part 5: Central Round Doctor Portrait -> About Screen */}
+        <motion.button 
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onNavigate('about');
+          }}
           animate={{
             y: [2, -6, 2],
             filter: [
@@ -171,21 +211,30 @@ export default function Home({onNavigate, locale, settings, doctor, services}: H
             ]
           }}
           transition={{duration: 4, repeat: Infinity, ease: "easeInOut"}}
-          className="relative z-10 -mt-10"
+          className="relative z-30 -mt-10 rounded-full cursor-pointer pointer-events-auto group hover:scale-105 active:scale-95 transition-transform duration-300 focus:outline-none"
+          title={isAr ? "عن الدكتور مصطفى الرفاعي" : "About Dr. Mustafa Al-Rifaie"}
+          aria-label={isAr ? "عن الدكتور مصطفى الرفاعي" : "About Dr. Mustafa Al-Rifaie"}
         >
           <img 
             src={doctorImage}
-            className="w-44 h-44 rounded-full border-4 border-[#14d8ff] shadow-[0_0_25px_rgba(20,216,255,0.7)] object-cover filter drop-shadow-[0_0_15px_rgba(20,216,255,0.6)]"
+            className="w-44 h-44 rounded-full border-4 border-[#14d8ff] shadow-[0_0_25px_rgba(20,216,255,0.7)] object-cover filter drop-shadow-[0_0_15px_rgba(20,216,255,0.6)] bg-[#14d8ff]/20 backdrop-blur-md group-hover:border-white transition-colors"
             alt={isAr ? "د. مصطفى الرفاعي" : "Dr. Mustafa Al-Rifaie"}
             referrerPolicy="no-referrer"
           />
-        </motion.div>
+          <span className="absolute -bottom-2 left-1/2 -translate-x-1/2 text-[9px] font-bold text-[#001f27] bg-[#14d8ff] px-2.5 py-0.5 rounded-full shadow-[0_0_10px_rgba(20,216,255,0.6)] opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
+            {isAr ? 'عن الدكتور' : 'About Doctor'}
+          </span>
+        </motion.button>
 
-        {/* Floating Interactive Orbit Nodes */}
-        <div className="absolute inset-0 pointer-events-none z-25">
-          {/* Node 1 (Heart Tooth): Top Left */}
+        {/* Parts 1-4: Floating Interactive Service Orbit Nodes */}
+        <div className="absolute inset-0 pointer-events-none z-30">
+          {/* Part 1 (Heart Tooth): Top Left -> Whitening */}
           <motion.button
-            onClick={() => onNavigate('service-details', findServiceId('white', 'e18cb8f0-15cc-4cbe-b4db-996ff2505ea3'))}
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onNavigate('service-details', findServiceId('white', 'e18cb8f0-15cc-4cbe-b4db-996ff2505ea3'));
+            }}
             animate={{y: [0, -6, 0]}}
             transition={{duration: 3.5, repeat: Infinity, delay: 0, ease: "easeInOut"}}
             className="absolute left-8 top-[16%] w-[60px] h-[60px] bg-[#09151c]/90 border border-[#14d8ff]/50 rounded-full flex items-center justify-center shadow-[0_0_15px_rgba(20,216,255,0.4)] pointer-events-auto cursor-pointer hover:scale-110 active:scale-95 transition-all duration-300 group"
@@ -200,9 +249,13 @@ export default function Home({onNavigate, locale, settings, doctor, services}: H
             </span>
           </motion.button>
 
-          {/* Node 2 (Dental Implant): Bottom Left */}
+          {/* Part 2 (Dental Implant): Bottom Left -> Implants */}
           <motion.button
-            onClick={() => onNavigate('service-details', findServiceId('implant', 'e18cb8f0-15cc-4cbe-b4db-996ff2505ea1'))}
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onNavigate('service-details', findServiceId('implant', 'e18cb8f0-15cc-4cbe-b4db-996ff2505ea1'));
+            }}
             animate={{y: [0, 5, 0]}}
             transition={{duration: 4, repeat: Infinity, delay: 0.8, ease: "easeInOut"}}
             className="absolute left-4 bottom-[20%] w-[60px] h-[60px] bg-[#09151c]/90 border border-[#14d8ff]/50 rounded-full flex items-center justify-center shadow-[0_0_15px_rgba(20,216,255,0.4)] pointer-events-auto cursor-pointer hover:scale-110 active:scale-95 transition-all duration-300 group"
@@ -220,9 +273,13 @@ export default function Home({onNavigate, locale, settings, doctor, services}: H
             </span>
           </motion.button>
 
-          {/* Node 3 (Orthodontics Tooth): Top Right */}
+          {/* Part 3 (Orthodontics Tooth): Top Right -> Aligners */}
           <motion.button
-            onClick={() => onNavigate('service-details', findServiceId('aligner', 'e18cb8f0-15cc-4cbe-b4db-996ff2505ea4'))}
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onNavigate('service-details', findServiceId('aligner', 'e18cb8f0-15cc-4cbe-b4db-996ff2505ea4'));
+            }}
             animate={{y: [0, -5, 0]}}
             transition={{duration: 3.8, repeat: Infinity, delay: 1.5, ease: "easeInOut"}}
             className="absolute right-8 top-[16%] w-[60px] h-[60px] bg-[#09151c]/90 border border-[#14d8ff]/50 rounded-full flex items-center justify-center shadow-[0_0_15px_rgba(20,216,255,0.4)] pointer-events-auto cursor-pointer hover:scale-110 active:scale-95 transition-all duration-300 group"
@@ -241,9 +298,13 @@ export default function Home({onNavigate, locale, settings, doctor, services}: H
             </span>
           </motion.button>
 
-          {/* Node 4 (Sparkly Tooth): Bottom Right */}
+          {/* Part 4 (Sparkly Tooth): Bottom Right -> Veneers */}
           <motion.button
-            onClick={() => onNavigate('service-details', findServiceId('veneer', 'e18cb8f0-15cc-4cbe-b4db-996ff2505ea2'))}
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onNavigate('service-details', findServiceId('veneer', 'e18cb8f0-15cc-4cbe-b4db-996ff2505ea2'));
+            }}
             animate={{y: [0, 6, 0]}}
             transition={{duration: 4.2, repeat: Infinity, delay: 2.2, ease: "easeInOut"}}
             className="absolute right-4 bottom-[20%] w-[60px] h-[60px] bg-[#09151c]/90 border border-[#14d8ff]/50 rounded-full flex items-center justify-center shadow-[0_0_15px_rgba(20,216,255,0.4)] pointer-events-auto cursor-pointer hover:scale-110 active:scale-95 transition-all duration-300 group"
@@ -425,6 +486,8 @@ export default function Home({onNavigate, locale, settings, doctor, services}: H
             </svg>
           </div>
         </button>
+
+        <PWAInstallButton locale={locale} variant="banner" />
 
         {/* Elegant Design Mockup Footer */}
         <div className="flex flex-col items-center justify-center pt-6 pb-2 text-center select-none">

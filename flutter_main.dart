@@ -1,25 +1,55 @@
+import 'dart:math';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:hive_flutter/hive_flutter.dart';
 
-void main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  await Hive.initFlutter();
-  await Hive.openBox('settingsBox');
-  await Hive.openBox('doctorsBox');
-  await Hive.openBox('servicesBox');
-  await Hive.openBox('galleryBox');
+const FirebaseOptions drMustafaFirebaseOptions = FirebaseOptions(
+  apiKey: 'AIzaSyC97LcqnBIaw6L9TfZO8WUNbPHJe8hpWck',
+  appId: '1:92591843930:web:676d366bb9dfbc37444663',
+  messagingSenderId: '92591843930',
+  projectId: 'dr-mustafa-1f25a',
+  authDomain: 'dr-mustafa-1f25a.firebaseapp.com',
+  databaseURL: 'https://dr-mustafa-1f25a-default-rtdb.firebaseio.com',
+  storageBucket: 'dr-mustafa-1f25a.firebasestorage.app',
+  measurementId: 'G-CRH1EEWV1R',
+);
 
-  await Supabase.initialize(
-    url: 'https://dkofobocffyzlpmqrrwo.supabase.co',
-    anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRrb2ZvYm9jZmZ5emxwbXFycndvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA4NDY0NTIsImV4cCI6MjA5NjQyMjQ1Mn0.JmQWvPhsMjobIAWM1EuRtHOsomBJ8U5FiY20ml8dRSo',
-  );
-  runApp(const DentalClinicApp());
+final FirebaseFirestore firestore = FirebaseFirestore.instance;
+
+String? _sessionDeviceId;
+String getSessionDeviceId() {
+  if (_sessionDeviceId != null) return _sessionDeviceId!;
+  final rnd = Random();
+  final token = List.generate(12, (_) => rnd.nextInt(36).toRadixString(36)).join();
+  _sessionDeviceId = 'device-$token-${DateTime.now().millisecondsSinceEpoch}';
+  return _sessionDeviceId!;
 }
 
-final supabase = Supabase.instance.client;
+String normalizePhone(String raw) {
+  return raw.replaceAll(RegExp(r'[\s\-()]'), '').trim();
+}
+
+Future<void> launchExternalLink(String rawUrl) async {
+  final uri = Uri.tryParse(rawUrl.trim());
+  if (uri == null) return;
+  try {
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  } catch (e) {
+    debugPrint('Could not launch $rawUrl: $e');
+  }
+}
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  if (Firebase.apps.isEmpty) {
+    await Firebase.initializeApp(options: drMustafaFirebaseOptions);
+  }
+  // Disable local disk persistence so all clinic & booking data stays strictly on Firebase
+  firestore.settings = const Settings(persistenceEnabled: false);
+  runApp(const DentalClinicApp());
+}
 
 Widget buildSlowDownloadImage({
   required String url,
@@ -28,7 +58,12 @@ Widget buildSlowDownloadImage({
   BoxFit fit = BoxFit.cover,
 }) {
   if (url.isEmpty) {
-    return Container(color: const Color(0xFF161D1F));
+    return Container(
+      width: width,
+      height: height,
+      color: const Color(0xFF161D1F),
+      child: const Icon(Icons.medical_services_outlined, color: Color(0xFF14D8FF), size: 28),
+    );
   }
   return Image.network(
     url,
@@ -36,12 +71,10 @@ Widget buildSlowDownloadImage({
     height: height,
     fit: fit,
     frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
-      if (wasSynchronouslyLoaded) {
-        return child;
-      }
+      if (wasSynchronouslyLoaded) return child;
       return AnimatedOpacity(
         opacity: frame != null ? 1.0 : 0.0,
-        duration: const Duration(milliseconds: 700),
+        duration: const Duration(milliseconds: 500),
         curve: Curves.easeOut,
         child: frame != null
             ? child
@@ -71,19 +104,20 @@ Widget buildSlowDownloadImage({
   );
 }
 
-Widget _buildProfileImage({required String imageUrl, required double size, double borderWidth = 2}) {
+Widget _buildProfileImage({required double size, double borderWidth = 2}) {
   return Container(
     width: size,
     height: size,
     decoration: BoxDecoration(
       shape: BoxShape.circle,
+      color: const Color(0xFF14D8FF).withOpacity(0.18),
       border: Border.all(color: const Color(0xFF14D8FF), width: borderWidth),
       boxShadow: [
         BoxShadow(
-          color: const Color(0xFF14D8FF).withOpacity(0.3),
-          blurRadius: 15,
+          color: const Color(0xFF14D8FF).withOpacity(0.35),
+          blurRadius: 18,
           spreadRadius: 2,
-        )
+        ),
       ],
     ),
     child: ClipOval(
@@ -91,7 +125,9 @@ Widget _buildProfileImage({required String imageUrl, required double size, doubl
         'src/assets/images/doctor_mustafa_uploaded.png',
         fit: BoxFit.cover,
         errorBuilder: (context, error, stackTrace) {
-          return Container(color: Colors.black26);
+          return const Center(
+            child: Icon(Icons.person, color: Color(0xFF14D8FF), size: 42),
+          );
         },
       ),
     ),
@@ -107,6 +143,7 @@ class DentalClinicApp extends StatelessWidget {
       title: 'Dr. Mustafa Al-Rifaie',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
+        useMaterial3: true,
         brightness: Brightness.dark,
         scaffoldBackgroundColor: const Color(0xFF0E1417),
         primaryColor: const Color(0xFF14D8FF),
@@ -114,9 +151,7 @@ class DentalClinicApp extends StatelessWidget {
           primary: Color(0xFF14D8FF),
           secondary: Color(0xFF03D4ED),
           surface: Color(0xFF161D1F),
-          background: Color(0xFF0E1417),
         ),
-        fontFamily: 'Inter',
       ),
       home: const MainLayoutScreen(),
     );
@@ -133,6 +168,8 @@ class MainLayoutScreen extends StatefulWidget {
 class _MainLayoutScreenState extends State<MainLayoutScreen> {
   String _activeTab = 'home';
   String _locale = 'ar';
+  String? _selectedServiceId;
+  String? _preselectedBookingServiceId;
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
 
   bool _isLoading = true;
@@ -148,92 +185,101 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
   @override
   void initState() {
     super.initState();
-    _fetchSupabaseData();
+    _fetchFirebaseData();
   }
 
-  Future<void> _fetchSupabaseData() async {
-    final settingsBox = Hive.box('settingsBox');
-    final doctorsBox = Hive.box('doctorsBox');
-    final servicesBox = Hive.box('servicesBox');
-    final galleryBox = Hive.box('galleryBox');
-
-    final cachedSettings = settingsBox.get('data');
-    final cachedDoctors = doctorsBox.get('list');
-    final cachedServices = servicesBox.get('list');
-    final cachedGallery = galleryBox.get('list');
-
-    if (cachedSettings != null && cachedDoctors != null && cachedServices != null && cachedGallery != null) {
-      setState(() {
-        _settings = Map<String, dynamic>.from(cachedSettings);
-        _doctors = List<Map<String, dynamic>>.from((cachedDoctors as List).map((e) => Map<String, dynamic>.from(e)));
-        _services = List<Map<String, dynamic>>.from((cachedServices as List).map((e) => Map<String, dynamic>.from(e)));
-        _gallery = List<Map<String, dynamic>>.from((cachedGallery as List).map((e) => Map<String, dynamic>.from(e)));
-        _isLoading = false;
-        _error = null;
-      });
-    } else {
-      setState(() {
-        _isLoading = true;
-        _error = null;
-      });
-    }
+  Future<void> _fetchFirebaseData() async {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
 
     try {
-      final settingsData = await supabase.from('settings').select().maybeSingle();
-      final doctorsData = await supabase.from('doctors').select().order('created_at', ascending: true);
-      final servicesData = await supabase.from('services').select().eq('active', true).order('sort_order', ascending: true);
-      final galleryData = await supabase.from('gallery').select().order('created_at', ascending: false);
+      const serverOnly = GetOptions(source: Source.server);
 
-      if (settingsData != null) {
-        await settingsBox.put('data', Map<String, dynamic>.from(settingsData));
-      }
-      if (doctorsData != null) {
-        await doctorsBox.put('list', doctorsData);
-      }
-      if (servicesData != null) {
-        await servicesBox.put('list', servicesData);
-      }
-      if (galleryData != null) {
-        await galleryBox.put('list', galleryData);
+      // 1. Settings (try settings/clinic first, fallback to first document in settings)
+      Map<String, dynamic>? loadedSettings;
+      final clinicDoc = await firestore.collection('settings').doc('clinic').get(serverOnly);
+      if (clinicDoc.exists && clinicDoc.data() != null) {
+        loadedSettings = {'id': clinicDoc.id, ...clinicDoc.data()!};
+      } else {
+        final settingsSnap = await firestore.collection('settings').get(serverOnly);
+        if (settingsSnap.docs.isNotEmpty) {
+          final first = settingsSnap.docs.first;
+          loadedSettings = {'id': first.id, ...first.data()};
+        }
       }
 
+      // 2. Doctors
+      final doctorsSnap = await firestore.collection('doctors').get(serverOnly);
+      final loadedDoctors = doctorsSnap.docs
+          .map((d) => {'id': d.id, ...d.data()})
+          .toList()
+        ..sort((a, b) => (a['created_at'] ?? '').toString().compareTo((b['created_at'] ?? '').toString()));
+
+      // 3. Services
+      final servicesSnap = await firestore.collection('services').get(serverOnly);
+      final loadedServices = servicesSnap.docs
+          .map((d) => {'id': d.id, ...d.data()})
+          .where((s) => s['active'] != false)
+          .toList()
+        ..sort((a, b) {
+          final aOrder = int.tryParse((a['sort_order'] ?? '99').toString()) ?? 99;
+          final bOrder = int.tryParse((b['sort_order'] ?? '99').toString()) ?? 99;
+          return aOrder.compareTo(bOrder);
+        });
+
+      // 4. Gallery
+      final gallerySnap = await firestore.collection('gallery').get(serverOnly);
+      final loadedGallery = gallerySnap.docs
+          .map((d) => {'id': d.id, ...d.data()})
+          .toList()
+        ..sort((a, b) => (b['created_at'] ?? '').toString().compareTo((a['created_at'] ?? '').toString()));
+
+      if (!mounted) return;
       setState(() {
-        _settings = settingsData;
-        _doctors = List<Map<String, dynamic>>.from(doctorsData ?? []);
-        _services = List<Map<String, dynamic>>.from(servicesData ?? []);
-        _gallery = List<Map<String, dynamic>>.from(galleryData ?? []);
+        _settings = loadedSettings;
+        _doctors = loadedDoctors;
+        _services = loadedServices;
+        _gallery = loadedGallery;
         _isLoading = false;
         _error = null;
       });
     } catch (e) {
-      debugPrint('Error in _fetchSupabaseData: $e');
-      if (_settings == null) {
-        setState(() {
-          _isLoading = false;
-          _error = e.toString();
-        });
-      }
+      debugPrint('Error fetching live data from Firebase: $e');
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _error = e.toString();
+      });
     }
   }
 
-  void _onNavigate(String tab) {
+  void _onNavigate(String tab, [String? serviceId]) {
     setState(() {
+      if (tab == 'service-details' && serviceId != null) {
+        _selectedServiceId = serviceId;
+      }
+      if (tab == 'booking') {
+        _preselectedBookingServiceId = serviceId;
+      }
       _activeTab = tab;
     });
   }
 
-  Map<String, String> getTranslation(String key) {
+  String _tr(String key) {
     final Map<String, Map<String, String>> translations = {
       'title': {
-        'ar': _settings?['clinic_name_ar'] ?? 'د. مصطفى الرفاعي',
-        'en': _settings?['clinic_name_en'] ?? 'Dr. Mustafa Al-Rifaie'
+        'ar': (_settings?['clinic_name_ar'] ?? 'د. مصطفى الرفاعي').toString(),
+        'en': (_settings?['clinic_name_en'] ?? 'Dr. Mustafa Al-Rifaie').toString(),
       },
       'subtitle': {
-        'ar': _settings?['slogan_ar'] ?? 'طب وتجميل الأسنان',
-        'en': _settings?['slogan_en'] ?? 'Dental Care & Aesthetics'
+        'ar': (_settings?['slogan_ar'] ?? 'طب وتجميل الأسنان').toString(),
+        'en': (_settings?['slogan_en'] ?? 'Dental Care & Aesthetics').toString(),
       },
       'home': {'ar': 'الرئيسية', 'en': 'Home'},
       'services': {'ar': 'الخدمات المميزة', 'en': 'Services'},
+      'service-details': {'ar': 'تفاصيل الخدمة', 'en': 'Service Details'},
       'gallery': {'ar': 'معرض نجاحاتنا', 'en': 'Gallery'},
       'booking': {'ar': 'احجز موعدك', 'en': 'Booking'},
       'about': {'ar': 'عن الدكتور', 'en': 'About'},
@@ -241,26 +287,13 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
       'philosophy_title': {'ar': 'فلسفة العيادة الذكية', 'en': 'Smart Clinical Philosophy'},
       'philosophy_text': {
         'ar': 'عيادة تجميل وزراعة الأسنان المتخصصة والمجهزة بأرقى تقنيات المسح الضوئي الرقمية والنمذجة لتصميم الابتسامة الأنسب لملامحك وبدون أي ألم.',
-        'en': 'Specialized dental care clinic outfitted with digital imaging & modeling systems to craft your perfect smile, pain-free.'
+        'en': 'Specialized dental care clinic outfitted with digital imaging & modeling systems to craft your perfect smile, pain-free.',
       },
       'help_desk': {'ar': 'اتصال وحجز سريع', 'en': 'Instant Help Desk'},
       'telephone': {'ar': 'رقم العيادة', 'en': 'Clinic Telephone'},
       'whatsapp': {'ar': 'الواتساب الطبي', 'en': 'Clinical WhatsApp'},
-      'address': {'ar': 'عنوان العيادة', 'en': 'Our Address'},
-      'address_val': {
-        'ar': _settings?['address_ar'] ?? 'جميرا، دبي',
-        'en': _settings?['address_en'] ?? 'Jumeirah, Dubai'
-      },
-      'schedule': {'ar': 'ساعات العمل', 'en': 'Clinical Schedule'},
-      'schedule_days': {
-        'ar': (_settings?['working_hours_ar'] ?? 'الأحد - الخميس: 09:00 - 20:00\nالجمعة: 10:00 - 18:00\nالسبت: مغلق').toString().replaceAll('|', '\n'),
-        'en': (_settings?['working_hours_en'] ?? 'Sun - Thu: 09:00 - 20:00\nFriday: 10:00 - 18:00\nSaturday: Closed').toString().replaceAll('|', '\n')
-      },
-      'back_home': {'ar': 'العودة للرئيسية', 'en': 'Back to Home'},
     };
-    return {
-      'text': translations[key]?[_locale] ?? key,
-    };
+    return translations[key]?[_locale] ?? key;
   }
 
   Widget _renderContent() {
@@ -268,27 +301,50 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
     switch (_activeTab) {
       case 'home':
         return HomeScreen(
-          locale: _locale, 
-          onNavigate: _onNavigate, 
+          locale: _locale,
+          onNavigate: _onNavigate,
           settings: _settings,
           doctor: doctor,
+          services: _services,
         );
       case 'services':
-        return ServicesScreen(locale: _locale, onNavigate: _onNavigate, services: _services);
+        return ServicesScreen(
+          locale: _locale,
+          onNavigate: _onNavigate,
+          services: _services,
+        );
+      case 'service-details':
+        return ServiceDetailsScreen(
+          locale: _locale,
+          serviceId: _selectedServiceId,
+          services: _services,
+          onBack: () => _onNavigate('services'),
+          onNavigate: _onNavigate,
+        );
       case 'gallery':
-        return GalleryScreen(locale: _locale, galleryItems: _gallery);
+        return GalleryScreen(
+          locale: _locale,
+          galleryItems: _gallery,
+          onNavigate: _onNavigate,
+        );
       case 'booking':
-        return BookingScreen(locale: _locale, services: _services);
+        return BookingScreen(
+          locale: _locale,
+          doctor: doctor,
+          services: _services,
+          preselectedServiceId: _preselectedBookingServiceId,
+        );
       case 'about':
         return AboutScreen(locale: _locale, doctors: _doctors);
       case 'contact':
         return ContactScreen(locale: _locale, settings: _settings);
       default:
         return HomeScreen(
-          locale: _locale, 
-          onNavigate: _onNavigate, 
+          locale: _locale,
+          onNavigate: _onNavigate,
           settings: _settings,
           doctor: doctor,
+          services: _services,
         );
     }
   }
@@ -296,49 +352,57 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
-      return MaterialApp(
-        debugShowCheckedModeBanner: false,
-        theme: ThemeData.dark(),
-        home: Scaffold(
-          backgroundColor: const Color(0xFF0E1417),
-          body: Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                CustomPaint(size: const Size(64, 64), painter: ToothPainter()),
-                const SizedBox(height: 24),
-                const CircularProgressIndicator(color: Color(0xFF14D8FF)),
-                const SizedBox(height: 16),
-                const Text('Loading clinic details directly from Supabase...', style: TextStyle(color: Colors.white54, fontSize: 13)),
-              ],
-            ),
+      return Scaffold(
+        backgroundColor: const Color(0xFF0E1417),
+        body: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              CustomPaint(size: const Size(64, 64), painter: ToothPainter()),
+              const SizedBox(height: 24),
+              const CircularProgressIndicator(color: Color(0xFF14D8FF)),
+              const SizedBox(height: 16),
+              Text(
+                isAr ? 'جاري الاتصال بقاعدة بيانات Firebase...' : 'Syncing live data from Firebase...',
+                style: const TextStyle(color: Colors.white54, fontSize: 13),
+              ),
+            ],
           ),
         ),
       );
     }
 
-    if (_error != null) {
-      return MaterialApp(
-        debugShowCheckedModeBanner: false,
-        theme: ThemeData.dark(),
-        home: Scaffold(
-          backgroundColor: const Color(0xFF0E1417),
-          body: Padding(
-            padding: const EdgeInsets.all(32.0),
+    if (_error != null || _settings == null) {
+      return Scaffold(
+        backgroundColor: const Color(0xFF0E1417),
+        body: Padding(
+          padding: const EdgeInsets.all(32.0),
+          child: Center(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 const Icon(Icons.cloud_off, color: Colors.redAccent, size: 64),
                 const SizedBox(height: 16),
-                const Text('Supabase Connection Error', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white)),
+                Text(
+                  isAr ? 'خطأ في الاتصال بقاعدة البيانات' : 'Firebase Connection Error',
+                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white),
+                  textAlign: TextAlign.center,
+                ),
                 const SizedBox(height: 8),
-                Text(_error!, style: const TextStyle(fontSize: 12, color: Colors.white38), textAlign: TextAlign.center),
+                Text(
+                  _error ?? (isAr ? 'تعذر تحميل إعدادات العيادة من السيرفر.' : 'Could not load clinic settings from server.'),
+                  style: const TextStyle(fontSize: 12, color: Colors.white54),
+                  textAlign: TextAlign.center,
+                ),
                 const SizedBox(height: 24),
                 ElevatedButton(
-                  onPressed: _fetchSupabaseData,
+                  onPressed: _fetchFirebaseData,
                   style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF14D8FF)),
-                  child: const Text('Retry Connection', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
-                )
+                  child: Text(
+                    isAr ? 'إعادة المحاولة' : 'Retry Connection',
+                    style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
+                  ),
+                ),
               ],
             ),
           ),
@@ -346,7 +410,7 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
       );
     }
 
-    final titleText = _activeTab == 'home' ? getTranslation('title')['text']! : getTranslation(_activeTab)['text']!;
+    final titleText = _activeTab == 'home' ? _tr('title') : _tr(_activeTab);
 
     return Directionality(
       textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
@@ -362,21 +426,35 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
                   onPressed: () => _scaffoldKey.currentState?.openDrawer(),
                 )
               : IconButton(
-                  icon: Icon(isAr ? Icons.chevron_right : Icons.chevron_left, color: const Color(0xFF14D8FF), size: 28),
-                  onPressed: () => setState(() => _activeTab = 'home'),
+                  icon: Icon(
+                    isAr ? Icons.chevron_right : Icons.chevron_left,
+                    color: const Color(0xFF14D8FF),
+                    size: 28,
+                  ),
+                  onPressed: () => setState(() {
+                    _activeTab = _activeTab == 'service-details' ? 'services' : 'home';
+                  }),
                 ),
           title: _activeTab == 'home'
               ? Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(titleText, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white)),
-                    Text(getTranslation('subtitle')['text']!, style: const TextStyle(fontSize: 10, color: Color(0xFF859398), letterSpacing: 1)),
+                    Text(
+                      titleText,
+                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(
+                      _tr('subtitle'),
+                      style: const TextStyle(fontSize: 10, color: Color(0xFF859398)),
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ],
                 )
               : Text(
                   titleText,
                   style: const TextStyle(
-                    fontSize: 18,
+                    fontSize: 17,
                     fontWeight: FontWeight.bold,
                     color: Color(0xFF14D8FF),
                     shadows: [Shadow(color: Color(0x6614D8FF), blurRadius: 10)],
@@ -389,7 +467,7 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
               decoration: BoxDecoration(
                 color: const Color(0xFF161D1F),
                 borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: Colors.white.withOpacity(0.05)),
+                border: Border.all(color: Colors.white.withOpacity(0.08)),
               ),
               child: Row(
                 children: [
@@ -397,7 +475,7 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
                   _buildLanguageButton('en', 'EN'),
                 ],
               ),
-            )
+            ),
           ],
         ),
         body: Container(
@@ -419,15 +497,17 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
     return GestureDetector(
       onTap: () => setState(() => _locale = langCode),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(15),
-          gradient: isSelected ? const LinearGradient(colors: [Color(0xFF03D4ED), Color(0xFF14D8FF)]) : null,
+          gradient: isSelected
+              ? const LinearGradient(colors: [Color(0xFF03D4ED), Color(0xFF14D8FF)])
+              : null,
         ),
         child: Text(
           label,
           style: TextStyle(
-            fontSize: 10,
+            fontSize: 11,
             fontWeight: FontWeight.w900,
             color: isSelected ? const Color(0xFF001F27) : const Color(0xFF859398),
           ),
@@ -438,55 +518,72 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
 
   Widget _buildDrawer() {
     final doctor = _doctors.isNotEmpty ? _doctors.first : null;
-    final doctorImage = doctor?['image_url'] ?? '';
+    final phone = (_settings?['phone'] ?? '+964 750 123 4567').toString();
+    final whatsapp = (_settings?['whatsapp'] ?? '9647501234567').toString();
+    final cleanWa = whatsapp.replaceAll(RegExp(r'[^\d]'), '');
 
     return Drawer(
       backgroundColor: const Color(0xFF0B0F11),
       child: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(24.0),
+          padding: const EdgeInsets.all(22.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Row(
-                    children: [
-                      _buildProfileImage(
-                        imageUrl: doctorImage,
-                        size: 44,
-                        borderWidth: 1.5,
-                      ),
-                      const SizedBox(width: 12),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            isAr ? (doctor?['full_name_ar'] ?? 'د. مصطفى الرفاعي') : (doctor?['full_name_en'] ?? 'Dr. Mustafa Al-Rifaie'),
-                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.white),
+                  Expanded(
+                    child: Row(
+                      children: [
+                        _buildProfileImage(size: 46, borderWidth: 1.5),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                isAr
+                                    ? (doctor?['full_name_ar'] ?? 'د. مصطفى الرفاعي').toString()
+                                    : (doctor?['full_name_en'] ?? 'Dr. Mustafa Al-Rifaie').toString(),
+                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.white),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              Text(
+                                isAr
+                                    ? (doctor?['title_ar'] ?? 'طب وتجميل الأسنان').toString()
+                                    : (doctor?['title_en'] ?? 'Dental Aesthetics').toString(),
+                                style: const TextStyle(fontSize: 10, color: Color(0xFF14D8FF), fontWeight: FontWeight.bold),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
                           ),
-                          Text(
-                            isAr ? (doctor?['title_ar'] ?? 'طب وتجميل الأسنان') : (doctor?['title_en'] ?? 'Dental Aesthetics'),
-                            style: const TextStyle(fontSize: 9, color: Color(0xFF14D8FF), fontWeight: FontWeight.bold),
-                          ),
-                        ],
-                      )
-                    ],
+                        ),
+                      ],
+                    ),
                   ),
                   IconButton(
                     icon: const Icon(Icons.close, color: Color(0xFF859398), size: 20),
                     onPressed: () => Navigator.of(context).pop(),
-                  )
+                  ),
                 ],
               ),
-              const SizedBox(height: 24),
-              Text(getTranslation('philosophy_title')['text']!.toUpperCase(), style: const TextStyle(fontSize: 10, color: Color(0xFF14D8FF), fontWeight: FontWeight.bold, letterSpacing: 1)),
-              const SizedBox(height: 8),
-              Text(getTranslation('philosophy_text')['text']!, style: const TextStyle(fontSize: 11, color: Color(0xFF859398), height: 1.5), textAlign: TextAlign.justify),
-              const SizedBox(height: 24),
-              Text(isAr ? 'تصفح عيادتنا' : 'CLINICAL NAVIGATION', style: const TextStyle(fontSize: 10, color: Color(0xFF859398), fontWeight: FontWeight.bold, letterSpacing: 1)),
-              const SizedBox(height: 12),
+              const SizedBox(height: 20),
+              Text(
+                _tr('philosophy_title').toUpperCase(),
+                style: const TextStyle(fontSize: 10, color: Color(0xFF14D8FF), fontWeight: FontWeight.bold, letterSpacing: 1),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                _tr('philosophy_text'),
+                style: const TextStyle(fontSize: 11, color: Color(0xFF859398), height: 1.5),
+              ),
+              const SizedBox(height: 20),
+              Text(
+                isAr ? 'تصفح عيادتنا' : 'CLINICAL NAVIGATION',
+                style: const TextStyle(fontSize: 10, color: Color(0xFF859398), fontWeight: FontWeight.bold, letterSpacing: 1),
+              ),
+              const SizedBox(height: 10),
               Expanded(
                 child: ListView(
                   children: [
@@ -500,23 +597,23 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
                 ),
               ),
               const Divider(color: Colors.white10),
-              const SizedBox(height: 12),
-              Text(getTranslation('help_desk')['text']!, style: const TextStyle(fontSize: 10, color: Color(0xFF859398), fontWeight: FontWeight.bold)),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
+              Text(_tr('help_desk'), style: const TextStyle(fontSize: 10, color: Color(0xFF859398), fontWeight: FontWeight.bold)),
+              const SizedBox(height: 10),
               _buildDrawerActionCard(
                 icon: Icons.phone_outlined,
                 color: const Color(0xFF14D8FF),
-                title: getTranslation('telephone')['text']!,
-                subtitle: _settings?['phone'] ?? '+964 66 123 4567',
-                onTap: () => launchUrl(Uri.parse('tel:${(_settings?['phone'] ?? '+964661234567').replaceAll(' ', '')}')),
+                title: _tr('telephone'),
+                subtitle: phone,
+                onTap: () => launchExternalLink('tel:${phone.replaceAll(RegExp(r'\s+'), '')}'),
               ),
               const SizedBox(height: 8),
               _buildDrawerActionCard(
                 icon: Icons.chat_bubble_outline,
-                color: Colors.green,
-                title: getTranslation('whatsapp')['text']!,
-                subtitle: _settings?['whatsapp'] ?? '+964 66 123 4567',
-                onTap: () => launchUrl(Uri.parse('https://wa.me/${(_settings?['whatsapp'] ?? '964661234567').replaceAll(' ', '').replaceAll('+', '')}')),
+                color: Colors.greenAccent,
+                title: _tr('whatsapp'),
+                subtitle: '+$cleanWa',
+                onTap: () => launchExternalLink('https://wa.me/$cleanWa'),
               ),
             ],
           ),
@@ -534,11 +631,13 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
       },
       child: Container(
         margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: isSelected ? const Color(0xFF14D8FF).withOpacity(0.3) : Colors.transparent),
-          color: isSelected ? const Color(0xFF14D8FF).withOpacity(0.05) : Colors.white.withOpacity(0.01),
+          border: Border.all(
+            color: isSelected ? const Color(0xFF14D8FF).withOpacity(0.35) : Colors.transparent,
+          ),
+          color: isSelected ? const Color(0xFF14D8FF).withOpacity(0.08) : Colors.white.withOpacity(0.02),
         ),
         child: Row(
           children: [
@@ -546,8 +645,12 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
             const SizedBox(width: 12),
             Expanded(
               child: Text(
-                getTranslation(tab)['text']!,
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: isSelected ? const Color(0xFF14D8FF) : const Color(0xFFDDE4E6)),
+                _tr(tab),
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: isSelected ? const Color(0xFF14D8FF) : const Color(0xFFDDE4E6),
+                ),
               ),
             ),
             Icon(isAr ? Icons.chevron_left : Icons.chevron_right, size: 14, color: Colors.white24),
@@ -571,11 +674,11 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
         decoration: BoxDecoration(
           color: Colors.white.withOpacity(0.03),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Colors.white.withOpacity(0.05)),
+          border: Border.all(color: Colors.white.withOpacity(0.06)),
         ),
         child: Row(
           children: [
-            Icon(icon, color: color, size: 16),
+            Icon(icon, color: color, size: 17),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -585,7 +688,7 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
                   Text(subtitle, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white)),
                 ],
               ),
-            )
+            ),
           ],
         ),
       ),
@@ -622,105 +725,357 @@ class ToothPainter extends CustomPainter {
   bool shouldRepaint(CustomPainter oldDelegate) => false;
 }
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   final String locale;
-  final ValueChanged<String> onNavigate;
+  final void Function(String tab, [String? serviceId]) onNavigate;
   final Map<String, dynamic>? settings;
   final Map<String, dynamic>? doctor;
+  final List<Map<String, dynamic>> services;
 
   const HomeScreen({
-    super.key, 
-    required this.locale, 
-    required this.onNavigate, 
+    super.key,
+    required this.locale,
+    required this.onNavigate,
     this.settings,
     this.doctor,
+    this.services = const [],
   });
 
-  bool get isAr => locale == 'ar';
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateMixin {
+  late final AnimationController _pulseController;
+
+  bool get isAr => widget.locale == 'ar';
+
+  @override
+  void initState() {
+    super.initState();
+    _pulseController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2800),
+    )..repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _pulseController.dispose();
+    super.dispose();
+  }
+
+  String? _findServiceId(String keyword) {
+    if (widget.services.isEmpty) return null;
+    final kw = keyword.toLowerCase();
+    for (final s in widget.services) {
+      final nameEn = (s['name_en'] ?? '').toString().toLowerCase();
+      final nameAr = (s['name_ar'] ?? '').toString().toLowerCase();
+      final icon = (s['icon'] ?? '').toString().toLowerCase();
+      final desc = (s['short_desc_en'] ?? '').toString().toLowerCase();
+      if (nameEn.contains(kw) || nameAr.contains(kw) || icon.contains(kw) || desc.contains(kw)) {
+        return s['id']?.toString();
+      }
+    }
+    return widget.services.first['id']?.toString();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final name = isAr
-        ? (settings?['clinic_name_ar'] ?? 'د. مصطفى الرفاعي')
-        : (settings?['clinic_name_en'] ?? 'Dr. Mustafa Al-Rifaie');
-    final slogan = isAr
-        ? (settings?['slogan_ar'] ?? 'طب وتجميل الأسنان')
-        : (settings?['slogan_en'] ?? 'Dental Care & Aesthetics');
-
-    final docImage = doctor?['image_url'] ?? settings?['hero_image_url'] ?? '';
+    final nameAr = (widget.doctor?['full_name_ar'] ?? widget.settings?['clinic_name_ar'] ?? 'د. مصطفى الرفاعي').toString();
+    final nameEn = (widget.doctor?['full_name_en'] ?? widget.settings?['clinic_name_en'] ?? 'Dr. Mustafa Al-Rifaie').toString();
+    final phone = (widget.settings?['phone'] ?? '+964 750 123 4567').toString();
+    final cleanTel = phone.replaceAll(RegExp(r'\s+'), '');
 
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Center(child: CustomPaint(size: const Size(70, 70), painter: ToothPainter())),
-          const SizedBox(height: 12),
+          Center(child: CustomPaint(size: const Size(64, 64), painter: ToothPainter())),
+          const SizedBox(height: 10),
           Text(
-            name,
-            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Colors.white, letterSpacing: 0.5),
+            isAr ? nameAr : nameEn,
+            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Colors.white),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 4),
           Text(
-            slogan,
+            isAr
+                ? (widget.doctor?['title_ar'] ?? 'طب وتجميل الأسنان').toString()
+                : (widget.doctor?['title_en'] ?? 'Dental Care & Aesthetics').toString(),
             style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF14D8FF)),
             textAlign: TextAlign.center,
           ),
-          const SizedBox(height: 16),
-          SizedBox(
-            height: 260,
+          const SizedBox(height: 18),
+
+          // Pulsing Neon HUD Stage with 5 separated interactive parts + Floating Quick Call button
+          AnimatedBuilder(
+            animation: _pulseController,
+            builder: (context, child) {
+              final t = _pulseController.value;
+              return Container(
+                height: 290,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(26),
+                  color: const Color(0xFF07131A).withOpacity(0.55),
+                  border: Border.all(
+                    color: Color.lerp(
+                      const Color(0xFF14D8FF).withOpacity(0.22),
+                      const Color(0xFF14D8FF).withOpacity(0.60),
+                      t,
+                    )!,
+                    width: 1.5,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF14D8FF).withOpacity(0.10 + (0.18 * t)),
+                      blurRadius: 18 + (14 * t),
+                      spreadRadius: 1,
+                    ),
+                  ],
+                ),
+                child: child,
+              );
+            },
             child: Stack(
               alignment: Alignment.center,
               children: [
+                // Center glowing halo
                 Container(
-                  width: 200,
-                  height: 200,
+                  width: 196,
+                  height: 196,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    border: Border.all(color: const Color(0xFF14D8FF).withOpacity(0.3), width: 1.5),
-                    boxShadow: [BoxShadow(color: const Color(0xFF14D8FF).withOpacity(0.08), blurRadius: 30)],
+                    border: Border.all(color: const Color(0xFF14D8FF).withOpacity(0.30), width: 1.5),
+                    boxShadow: [BoxShadow(color: const Color(0xFF14D8FF).withOpacity(0.12), blurRadius: 30)],
                   ),
                 ),
-                Center(
-                  child: _buildProfileImage(
-                    imageUrl: docImage,
-                    size: 150,
-                    borderWidth: 3,
+
+                // Part 5: Center Doctor Image -> About Screen
+                GestureDetector(
+                  onTap: () => widget.onNavigate('about'),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _buildProfileImage(size: 146, borderWidth: 3),
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF14D8FF).withOpacity(0.15),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFF14D8FF).withOpacity(0.4)),
+                        ),
+                        child: Text(
+                          isAr ? 'عن الدكتور' : 'About Doctor',
+                          style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFF14D8FF)),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                _buildOrbitNode(top: 40, left: 10, icon: Icons.auto_awesome, onTap: () => onNavigate('services')),
-                _buildOrbitNode(bottom: 40, left: 10, icon: Icons.dns_outlined, onTap: () => onNavigate('services')),
-                _buildOrbitNode(top: 30, right: 10, icon: Icons.grid_on_outlined, onTap: () => onNavigate('services')),
-                _buildOrbitNode(bottom: 50, right: 10, icon: Icons.shield_outlined, onTap: () => onNavigate('services')),
+
+                // Part 1: Upper Left Icon -> Whitening
+                _buildOrbitNode(
+                  top: 18,
+                  left: 16,
+                  icon: Icons.auto_awesome,
+                  label: isAr ? 'تبييض' : 'Whitening',
+                  onTap: () => widget.onNavigate('service-details', _findServiceId('white')),
+                ),
+
+                // Part 2: Lower Left Icon -> Implants
+                _buildOrbitNode(
+                  bottom: 18,
+                  left: 16,
+                  icon: Icons.dns_outlined,
+                  label: isAr ? 'زراعة' : 'Implants',
+                  onTap: () => widget.onNavigate('service-details', _findServiceId('implant')),
+                ),
+
+                // Part 3: Upper Right Icon -> Aligners / Orthodontics
+                _buildOrbitNode(
+                  top: 18,
+                  right: 16,
+                  icon: Icons.grid_on_outlined,
+                  label: isAr ? 'تقويم' : 'Aligners',
+                  onTap: () => widget.onNavigate('service-details', _findServiceId('aligner')),
+                ),
+
+                // Part 4: Lower Right Icon -> Veneers
+                _buildOrbitNode(
+                  bottom: 58,
+                  right: 16,
+                  icon: Icons.shield_outlined,
+                  label: isAr ? 'فينير' : 'Veneers',
+                  onTap: () => widget.onNavigate('service-details', _findServiceId('veneer')),
+                ),
+
+                // Floating Quick Call Button inside HUD
+                Positioned(
+                  bottom: 12,
+                  right: 12,
+                  child: GestureDetector(
+                    onTap: () => launchExternalLink('tel:$cleanTel'),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        gradient: const LinearGradient(colors: [Color(0xFF03D4ED), Color(0xFF14D8FF)]),
+                        boxShadow: [
+                          BoxShadow(
+                            color: const Color(0xFF14D8FF).withOpacity(0.45),
+                            blurRadius: 14,
+                            offset: const Offset(0, 3),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.phone, color: Color(0xFF001F27), size: 14),
+                          const SizedBox(width: 6),
+                          Text(
+                            isAr ? 'اتصال سريع' : 'Quick Call',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w900,
+                              color: Color(0xFF001F27),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
-          const SizedBox(height: 12),
+
+          const SizedBox(height: 16),
           Text(
-            isAr ? 'إبتسامة صحية.. مظهر أجمل.. حياة أفضل' : 'Healthy smile.. Beautiful look.. Better life',
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
+            isAr
+                ? (widget.settings?['slogan_ar'] ?? 'إبتسامة صحية.. مظهر أجمل.. حياة أفضل').toString()
+                : (widget.settings?['slogan_en'] ?? 'Healthy smile.. Beautiful look.. Better life').toString(),
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white),
             textAlign: TextAlign.center,
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 20),
+
+          // 4 Quick Service Cards
           Row(
             children: [
-              _buildServiceCard(arLabel: 'تبييض الأسنان', enLabel: 'Teeth Whitening', icon: Icons.auto_awesome, onTap: () => onNavigate('services')),
-              _buildServiceCard(arLabel: 'الفينير', enLabel: 'Veneers', icon: Icons.shield_outlined, onTap: () => onNavigate('services')),
-              _buildServiceCard(arLabel: 'زراعة الأسنان', enLabel: 'Dental Implants', icon: Icons.dns_outlined, onTap: () => onNavigate('services')),
-              _buildServiceCard(arLabel: 'تقويم الأسنان', enLabel: 'Orthodontics', icon: Icons.grid_on_outlined, onTap: () => onNavigate('services')),
+              _buildServiceCard(
+                arLabel: 'تبييض الأسنان',
+                enLabel: 'Whitening',
+                icon: Icons.auto_awesome,
+                onTap: () => widget.onNavigate('service-details', _findServiceId('white')),
+              ),
+              _buildServiceCard(
+                arLabel: 'الفينير',
+                enLabel: 'Veneers',
+                icon: Icons.shield_outlined,
+                onTap: () => widget.onNavigate('service-details', _findServiceId('veneer')),
+              ),
+              _buildServiceCard(
+                arLabel: 'زراعة الأسنان',
+                enLabel: 'Implants',
+                icon: Icons.dns_outlined,
+                onTap: () => widget.onNavigate('service-details', _findServiceId('implant')),
+              ),
+              _buildServiceCard(
+                arLabel: 'تقويم الأسنان',
+                enLabel: 'Aligners',
+                icon: Icons.grid_on_outlined,
+                onTap: () => widget.onNavigate('service-details', _findServiceId('aligner')),
+              ),
             ],
           ),
-          const SizedBox(height: 28),
+
+          const SizedBox(height: 16),
+
+          // Portals to All Services & Cases Gallery
+          Row(
+            children: [
+              Expanded(
+                child: GestureDetector(
+                  onTap: () => widget.onNavigate('services'),
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF09151C).withOpacity(0.85),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: const Color(0xFF14D8FF).withOpacity(0.22)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(Icons.medical_services_outlined, color: Color(0xFF14D8FF), size: 20),
+                        const SizedBox(height: 8),
+                        Text(
+                          isAr ? 'جميع الخدمات الطبية' : 'All Clinical Services',
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white),
+                        ),
+                        Text(
+                          '${widget.services.length}+ ${isAr ? 'خدمة متوفرة' : 'Services'}',
+                          style: const TextStyle(fontSize: 10, color: Color(0xFF859398)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: GestureDetector(
+                  onTap: () => widget.onNavigate('gallery'),
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF09151C).withOpacity(0.85),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: Colors.purpleAccent.withOpacity(0.25)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(Icons.photo_library_outlined, color: Colors.purpleAccent, size: 20),
+                        const SizedBox(height: 8),
+                        Text(
+                          isAr ? 'معرض الصور والحالات' : 'Cases Gallery',
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white),
+                        ),
+                        Text(
+                          isAr ? 'نتائج حقيقية قبل وبعد' : 'Before & After cases',
+                          style: const TextStyle(fontSize: 10, color: Color(0xFF859398)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 20),
+
+          // Primary Booking CTA
           GestureDetector(
-            onTap: () => onNavigate('booking'),
+            onTap: () => widget.onNavigate('booking'),
             child: Container(
               width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 20),
+              padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 20),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(20),
-                boxShadow: [BoxShadow(color: const Color(0xFF14D8FF).withOpacity(0.35), blurRadius: 15, offset: const Offset(0, 4))],
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF14D8FF).withOpacity(0.35),
+                    blurRadius: 15,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
                 gradient: const LinearGradient(colors: [Color(0xFF03D4ED), Color(0xFF14D8FF)]),
               ),
               child: Row(
@@ -729,28 +1084,41 @@ class HomeScreen extends StatelessWidget {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(isAr ? 'احجز موعدك الآن' : 'Book Your Appointment Now', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: Color(0xFF001F27))),
+                      Text(
+                        isAr ? 'احجز موعدك الآن' : 'Book Your Appointment Now',
+                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: Color(0xFF001F27)),
+                      ),
                       const SizedBox(height: 2),
-                      Text(isAr ? 'اضغط لتأكيد الحجز المباشر' : 'Tap to confirm dynamic slot', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF001F27))),
+                      Text(
+                        isAr ? 'حجز مباشر ومربوط بالعيادة' : 'Direct live scheduling with the clinic',
+                        style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF001F27)),
+                      ),
                     ],
                   ),
                   Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(color: Colors.white.withOpacity(0.15), borderRadius: BorderRadius.circular(10)),
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.18),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                     child: const Center(child: Icon(Icons.calendar_month, color: Color(0xFF001F27), size: 24)),
                   ),
                 ],
               ),
             ),
           ),
-          const SizedBox(height: 24),
+
+          const SizedBox(height: 20),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               const Text('✦', style: TextStyle(color: Color(0xFF14D8FF), fontSize: 14)),
               const SizedBox(width: 8),
-              Text(isAr ? 'نهتم بابتسامتك' : 'We care about your smile', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.white)),
+              Text(
+                isAr ? 'نهتم بابتسامتك' : 'We care about your smile',
+                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.white),
+              ),
               const SizedBox(width: 8),
               const Text('✦', style: TextStyle(color: Color(0xFF14D8FF), fontSize: 14)),
             ],
@@ -760,42 +1128,77 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildOrbitNode({double? top, double? left, double? right, double? bottom, required IconData icon, required VoidCallback onTap}) {
+  Widget _buildOrbitNode({
+    double? top,
+    double? left,
+    double? right,
+    double? bottom,
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+  }) {
     return Positioned(
-      top: top, left: left, right: right, bottom: bottom,
+      top: top,
+      left: left,
+      right: right,
+      bottom: bottom,
       child: GestureDetector(
         onTap: onTap,
-        child: Container(
-          width: 48,
-          height: 48,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: const Color(0xFF09151C).withOpacity(0.9),
-            border: Border.all(color: const Color(0xFF14D8FF).withOpacity(0.55), width: 1.5),
-          ),
-          child: Center(child: Icon(icon, color: const Color(0xFF14D8FF), size: 20)),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 50,
+              height: 50,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: const Color(0xFF09151C).withOpacity(0.95),
+                border: Border.all(color: const Color(0xFF14D8FF).withOpacity(0.65), width: 1.5),
+                boxShadow: [
+                  BoxShadow(color: const Color(0xFF14D8FF).withOpacity(0.25), blurRadius: 10),
+                ],
+              ),
+              child: Center(child: Icon(icon, color: const Color(0xFF14D8FF), size: 22)),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              label,
+              style: const TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Color(0xFF14D8FF)),
+            ),
+          ],
         ),
       ),
     );
   }
 
-  Widget _buildServiceCard({required String arLabel, required String enLabel, required IconData icon, VoidCallback? onTap}) {
+  Widget _buildServiceCard({
+    required String arLabel,
+    required String enLabel,
+    required IconData icon,
+    required VoidCallback onTap,
+  }) {
     return Expanded(
       child: GestureDetector(
-        onTap: onTap ?? () => onNavigate('services'),
+        onTap: onTap,
         child: Container(
           margin: const EdgeInsets.symmetric(horizontal: 4),
           padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
           decoration: BoxDecoration(
-            color: const Color(0xFF09151C).withOpacity(0.7),
+            color: const Color(0xFF09151C).withOpacity(0.75),
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: const Color(0xFF14D8FF).withOpacity(0.15)),
+            border: Border.all(color: const Color(0xFF14D8FF).withOpacity(0.18)),
           ),
           child: Column(
             children: [
-              Icon(icon, color: const Color(0xFF14D8FF), size: 28),
+              Icon(icon, color: const Color(0xFF14D8FF), size: 26),
               const SizedBox(height: 8),
-              Text(isAr ? arLabel : enLabel, style: const TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Colors.white), textAlign: TextAlign.center),
+              Text(
+                isAr ? arLabel : enLabel,
+                style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.white),
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
             ],
           ),
         ),
@@ -806,17 +1209,27 @@ class HomeScreen extends StatelessWidget {
 
 class ServicesScreen extends StatelessWidget {
   final String locale;
-  final ValueChanged<String> onNavigate;
+  final void Function(String tab, [String? serviceId]) onNavigate;
   final List<Map<String, dynamic>> services;
 
-  const ServicesScreen({super.key, required this.locale, required this.onNavigate, required this.services});
+  const ServicesScreen({
+    super.key,
+    required this.locale,
+    required this.onNavigate,
+    required this.services,
+  });
 
   bool get isAr => locale == 'ar';
 
   @override
   Widget build(BuildContext context) {
     if (services.isEmpty) {
-      return Center(child: Text(isAr ? 'لا توجد خدمات حالية.' : 'No active services.', style: const TextStyle(color: Colors.white38)));
+      return Center(
+        child: Text(
+          isAr ? 'لا توجد خدمات حالية.' : 'No active services.',
+          style: const TextStyle(color: Colors.white38),
+        ),
+      );
     }
 
     return ListView.builder(
@@ -825,48 +1238,66 @@ class ServicesScreen extends StatelessWidget {
       itemCount: services.length,
       itemBuilder: (context, index) {
         final item = services[index];
-        final title = isAr ? (item['name_ar'] ?? '') : (item['name_en'] ?? '');
-        final desc = isAr ? (item['short_desc_ar'] ?? '') : (item['short_desc_en'] ?? '');
-        final image = item['image_url'] ?? '';
+        final id = item['id']?.toString();
+        final title = (isAr ? (item['name_ar'] ?? '') : (item['name_en'] ?? '')).toString();
+        final desc = (isAr ? (item['short_desc_ar'] ?? item['details_ar'] ?? '') : (item['short_desc_en'] ?? item['details_en'] ?? '')).toString();
+        final image = (item['image_url'] ?? '').toString();
 
-        return Container(
-          margin: const EdgeInsets.only(bottom: 16),
-          decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.02),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Colors.white.withOpacity(0.05)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (image.toString().isNotEmpty)
-                ClipRRect(
-                  borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-                  child: Image.network(image, height: 120, width: double.infinity, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
-                ),
-              Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF14D8FF))),
-                    const SizedBox(height: 8),
-                    Text(desc, style: const TextStyle(fontSize: 11, color: Color(0xFF859398), height: 1.5)),
-                    const SizedBox(height: 12),
-                    GestureDetector(
-                      onTap: () => onNavigate('booking'),
-                      child: Row(
+        return GestureDetector(
+          onTap: () => onNavigate('service-details', id),
+          child: Container(
+            margin: const EdgeInsets.only(bottom: 16),
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.03),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: Colors.white.withOpacity(0.08)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (image.isNotEmpty)
+                  ClipRRect(
+                    borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+                    child: buildSlowDownloadImage(
+                      url: image,
+                      height: 140,
+                      width: double.infinity,
+                    ),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.all(16.0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF14D8FF)),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        desc,
+                        style: const TextStyle(fontSize: 12, color: Color(0xFFBBC9CE), height: 1.5),
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(isAr ? 'احجز استشارة مجانية' : 'Book consultation slot', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white)),
-                          const SizedBox(width: 4),
-                          Icon(isAr ? Icons.arrow_back : Icons.arrow_forward, color: const Color(0xFF14D8FF), size: 14),
+                          Text(
+                            isAr ? 'عرض التفاصيل والحجز' : 'View Details & Book',
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white),
+                          ),
+                          Icon(
+                            isAr ? Icons.arrow_back : Icons.arrow_forward,
+                            color: const Color(0xFF14D8FF),
+                            size: 16,
+                          ),
                         ],
                       ),
-                    )
-                  ],
+                    ],
+                  ),
                 ),
-              )
-            ],
+              ],
+            ),
           ),
         );
       },
@@ -874,11 +1305,198 @@ class ServicesScreen extends StatelessWidget {
   }
 }
 
+class ServiceDetailsScreen extends StatelessWidget {
+  final String locale;
+  final String? serviceId;
+  final List<Map<String, dynamic>> services;
+  final VoidCallback onBack;
+  final void Function(String tab, [String? serviceId]) onNavigate;
+
+  const ServiceDetailsScreen({
+    super.key,
+    required this.locale,
+    required this.serviceId,
+    required this.services,
+    required this.onBack,
+    required this.onNavigate,
+  });
+
+  bool get isAr => locale == 'ar';
+
+  @override
+  Widget build(BuildContext context) {
+    if (services.isEmpty) {
+      return Center(
+        child: Text(isAr ? 'الخدمة غير متوفرة' : 'Service unavailable', style: const TextStyle(color: Colors.white54)),
+      );
+    }
+
+    final service = services.firstWhere(
+      (s) => s['id']?.toString() == serviceId,
+      orElse: () => services.first,
+    );
+
+    final id = service['id']?.toString();
+    final name = (isAr ? (service['name_ar'] ?? '') : (service['name_en'] ?? '')).toString();
+    final altName = (isAr ? (service['name_en'] ?? '') : (service['name_ar'] ?? '')).toString();
+    final details = (isAr ? (service['details_ar'] ?? service['short_desc_ar'] ?? '') : (service['details_en'] ?? service['short_desc_en'] ?? '')).toString();
+    final imageUrl = (service['image_url'] ?? '').toString();
+    final duration = (isAr ? (service['duration_ar'] ?? '٤٥ - ٦٠ دقيقة') : (service['duration_en'] ?? '45 - 60 minutes')).toString();
+    final price = (isAr ? (service['price_ar'] ?? 'حسب الاستشارة') : (service['price_en'] ?? 'Consultation required')).toString();
+    final recovery = (isAr ? (service['recovery_ar'] ?? 'فوري') : (service['recovery_en'] ?? 'Immediate')).toString();
+    final benefitsRaw = (isAr ? (service['benefits_ar'] ?? '') : (service['benefits_en'] ?? '')).toString();
+    final benefits = benefitsRaw
+        .split(RegExp(r'[|،]'))
+        .map((b) => b.trim())
+        .where((b) => b.isNotEmpty)
+        .toList();
+
+    return SingleChildScrollView(
+      physics: const BouncingScrollPhysics(),
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (imageUrl.isNotEmpty)
+            ClipRRect(
+              borderRadius: BorderRadius.circular(20),
+              child: buildSlowDownloadImage(url: imageUrl, height: 200, width: double.infinity),
+            ),
+          const SizedBox(height: 18),
+          Text(name, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Colors.white)),
+          const SizedBox(height: 4),
+          Text(altName, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF14D8FF))),
+          const SizedBox(height: 14),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.03),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.white.withOpacity(0.06)),
+            ),
+            child: Text(
+              details,
+              style: const TextStyle(fontSize: 13, color: Color(0xFFBBC9CE), height: 1.6),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              _statCard(Icons.schedule, isAr ? 'المدة' : 'Duration', duration),
+              const SizedBox(width: 8),
+              _statCard(Icons.payments_outlined, isAr ? 'التكلفة' : 'Cost', price),
+              const SizedBox(width: 8),
+              _statCard(Icons.healing_outlined, isAr ? 'التعافي' : 'Recovery', recovery),
+            ],
+          ),
+          if (benefits.isNotEmpty) ...[
+            const SizedBox(height: 20),
+            Text(
+              isAr ? 'الفوائد والميزات' : 'Key Benefits',
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.white),
+            ),
+            const SizedBox(height: 10),
+            ...benefits.map((b) => Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0D1417),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFF14D8FF).withOpacity(0.15)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.verified_outlined, color: Color(0xFF14D8FF), size: 16),
+                      const SizedBox(width: 10),
+                      Expanded(child: Text(b, style: const TextStyle(fontSize: 12, color: Color(0xFFDDE4E6)))),
+                    ],
+                  ),
+                )),
+          ],
+          const SizedBox(height: 22),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => onNavigate('gallery'),
+                  style: OutlinedButton.styleFrom(
+                    side: BorderSide(color: const Color(0xFF14D8FF).withOpacity(0.4)),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  icon: const Icon(Icons.photo_library_outlined, color: Color(0xFF14D8FF), size: 18),
+                  label: Text(
+                    isAr ? 'معرض الحالات' : 'Gallery',
+                    style: const TextStyle(color: Color(0xFF14D8FF), fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 2,
+                child: ElevatedButton.icon(
+                  onPressed: () => onNavigate('booking', id),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF14D8FF),
+                    foregroundColor: const Color(0xFF001F27),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  icon: const Icon(Icons.calendar_month, size: 18),
+                  label: Text(
+                    isAr ? 'احجز هذه الخدمة' : 'Book This Service',
+                    style: const TextStyle(fontWeight: FontWeight.w900),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _statCard(IconData icon, String label, String value) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: const Color(0xFF101719),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: Colors.white.withOpacity(0.06)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, color: const Color(0xFF14D8FF), size: 18),
+            const SizedBox(height: 6),
+            Text(label, style: const TextStyle(fontSize: 10, color: Color(0xFF859398))),
+            const SizedBox(height: 2),
+            Text(
+              value,
+              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class GalleryScreen extends StatefulWidget {
   final String locale;
   final List<Map<String, dynamic>> galleryItems;
+  final void Function(String tab, [String? serviceId])? onNavigate;
 
-  const GalleryScreen({super.key, required this.locale, required this.galleryItems});
+  const GalleryScreen({
+    super.key,
+    required this.locale,
+    required this.galleryItems,
+    this.onNavigate,
+  });
 
   @override
   State<GalleryScreen> createState() => _GalleryScreenState();
@@ -891,11 +1509,25 @@ class _GalleryScreenState extends State<GalleryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final uniqueCats = widget.galleryItems.map((e) => e['category']?.toString() ?? '').where((c) => c.isNotEmpty).toSet().toList();
-    final categories = [{'id': 'all', 'label': isAr ? 'الكل' : 'All'}];
+    final uniqueCats = widget.galleryItems
+        .map((e) => (e['category'] ?? '').toString())
+        .where((c) => c.isNotEmpty)
+        .toSet()
+        .toList();
 
-    for (var cat in uniqueCats) {
-      String label = cat == 'before_after' ? (isAr ? 'حالات ناجحة' : 'Cases') : (cat == 'clinic' ? (isAr ? 'العيادة' : 'Clinic') : cat);
+    final categories = [
+      {'id': 'all', 'label': isAr ? 'الكل' : 'All'},
+    ];
+
+    for (final cat in uniqueCats) {
+      String label = cat;
+      if (cat == 'before_after') {
+        label = isAr ? 'حالات ناجحة' : 'Before & After';
+      } else if (cat == 'clinic') {
+        label = isAr ? 'العيادة' : 'Clinic';
+      } else if (cat == 'technology') {
+        label = isAr ? 'التقنيات' : 'Technology';
+      }
       categories.add({'id': cat, 'label': label});
     }
 
@@ -904,13 +1536,15 @@ class _GalleryScreenState extends State<GalleryScreen> {
         : widget.galleryItems.where((element) => element['category'] == _activeCategory).toList();
 
     if (widget.galleryItems.isEmpty) {
-      return Center(child: Text(isAr ? 'لا توجد صور.' : 'No photos.', style: const TextStyle(color: Colors.white38)));
+      return Center(
+        child: Text(isAr ? 'لا توجد صور.' : 'No photos.', style: const TextStyle(color: Colors.white38)),
+      );
     }
 
     return Column(
       children: [
         SizedBox(
-          height: 50,
+          height: 52,
           child: ListView.builder(
             scrollDirection: Axis.horizontal,
             physics: const BouncingScrollPhysics(),
@@ -925,51 +1559,112 @@ class _GalleryScreenState extends State<GalleryScreen> {
                   margin: const EdgeInsets.only(right: 8),
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   decoration: BoxDecoration(
-                    color: isSelected ? const Color(0xFF14D8FF).withOpacity(0.1) : Colors.white.withOpacity(0.02),
+                    color: isSelected ? const Color(0xFF14D8FF).withOpacity(0.14) : Colors.white.withOpacity(0.03),
                     borderRadius: BorderRadius.circular(15),
-                    border: Border.all(color: isSelected ? const Color(0xFF14D8FF) : Colors.white.withOpacity(0.05)),
+                    border: Border.all(
+                      color: isSelected ? const Color(0xFF14D8FF) : Colors.white.withOpacity(0.06),
+                    ),
                   ),
-                  child: Center(child: Text(cat['label']!, style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: isSelected ? const Color(0xFF14D8FF) : Colors.white54))),
+                  child: Center(
+                    child: Text(
+                      cat['label']!,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: isSelected ? const Color(0xFF14D8FF) : Colors.white60,
+                      ),
+                    ),
+                  ),
                 ),
               );
             },
           ),
         ),
         Expanded(
-          child: GridView.builder(
+          child: ListView.builder(
+            physics: const BouncingScrollPhysics(),
             padding: const EdgeInsets.all(16),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 1, mainAxisSpacing: 12, childAspectRatio: 1.6),
             itemCount: filtered.length,
             itemBuilder: (context, index) {
               final item = filtered[index];
-              final title = isAr ? (item['title_ar'] ?? '') : (item['title_en'] ?? '');
-              final image = item['image_url'] ?? '';
+              final title = (isAr ? (item['title_ar'] ?? '') : (item['title_en'] ?? '')).toString();
+              final image = (item['image_url'] ?? '').toString();
+              final serviceId = item['service_id']?.toString();
 
               return Container(
+                height: 210,
+                margin: const EdgeInsets.only(bottom: 14),
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: Colors.white.withOpacity(0.05)),
-                  image: image.toString().isNotEmpty ? DecorationImage(image: NetworkImage(image), fit: BoxFit.cover) : null,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: Colors.white.withOpacity(0.08)),
                 ),
-                child: Container(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(16),
-                    gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.transparent, Colors.black.withOpacity(0.85)]),
-                  ),
-                  padding: const EdgeInsets.all(16),
-                  alignment: Alignment.bottomLeft,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(child: Text(title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.white))),
-                      const Icon(Icons.verified, color: Color(0xFF14D8FF), size: 16),
-                    ],
-                  ),
+                clipBehavior: Clip.antiAlias,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    buildSlowDownloadImage(url: image, fit: BoxFit.cover),
+                    Container(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [Colors.transparent, Colors.black.withOpacity(0.85)],
+                        ),
+                      ),
+                    ),
+                    if (widget.onNavigate != null)
+                      Positioned(
+                        top: 12,
+                        right: 12,
+                        child: GestureDetector(
+                          onTap: () => widget.onNavigate!(
+                            serviceId != null && serviceId.isNotEmpty ? 'service-details' : 'booking',
+                            serviceId,
+                          ),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF08151C).withOpacity(0.88),
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: const Color(0xFF14D8FF).withOpacity(0.5)),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.calendar_month, size: 12, color: Color(0xFF14D8FF)),
+                                const SizedBox(width: 5),
+                                Text(
+                                  isAr ? 'احجز حالة مماثلة' : 'Book Similar Case',
+                                  style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFF14D8FF)),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    Positioned(
+                      bottom: 14,
+                      left: 14,
+                      right: 14,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              title,
+                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.white),
+                            ),
+                          ),
+                          const Icon(Icons.verified, color: Color(0xFF14D8FF), size: 18),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               );
             },
           ),
-        )
+        ),
       ],
     );
   }
@@ -977,9 +1672,17 @@ class _GalleryScreenState extends State<GalleryScreen> {
 
 class BookingScreen extends StatefulWidget {
   final String locale;
+  final Map<String, dynamic>? doctor;
   final List<Map<String, dynamic>> services;
+  final String? preselectedServiceId;
 
-  const BookingScreen({super.key, required this.locale, required this.services});
+  const BookingScreen({
+    super.key,
+    required this.locale,
+    this.doctor,
+    required this.services,
+    this.preselectedServiceId,
+  });
 
   @override
   State<BookingScreen> createState() => _BookingScreenState();
@@ -987,234 +1690,486 @@ class BookingScreen extends StatefulWidget {
 
 class _BookingScreenState extends State<BookingScreen> {
   final _formKey = GlobalKey<FormState>();
-  String _name = '';
-  String _phone = '';
-  String _notes = '';
+  final TextEditingController _lookupController = TextEditingController();
+  final TextEditingController _nameController = TextEditingController();
+  final TextEditingController _phoneController = TextEditingController();
+  final TextEditingController _emailController = TextEditingController();
+  final TextEditingController _notesController = TextEditingController();
+
+  static const List<String> _timeSlots = [
+    '09:30 AM',
+    '11:00 AM',
+    '02:30 PM',
+    '04:30 PM',
+    '06:00 PM',
+  ];
+
   String? _selectedServiceId;
-  DateTime? _selectedDate;
-  String? _selectedTime;
+  late DateTime _selectedDate;
+  String _selectedTime = '11:00 AM';
 
   bool _isLoading = false;
+  bool _isCheckingSlots = false;
+  bool _isLookingUp = false;
   bool _booked = false;
+  bool _showConfetti = false;
+  bool _isEditingActive = false;
+  bool _confirmCancel = false;
   String? _error;
+  String? _statusBanner;
+  String? _lookupMessage;
 
+  List<String> _bookedSlots = [];
   String? _activeBookingId;
   Map<String, dynamic>? _activeBookingDetails;
-  bool _isEditingActive = false;
 
   bool get isAr => widget.locale == 'ar';
+
+  String _formatDateIso(DateTime date) {
+    return '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+  }
 
   @override
   void initState() {
     super.initState();
-    _loadActiveBooking();
+    _selectedDate = DateTime.now().add(const Duration(days: 1));
+    _selectedServiceId = widget.preselectedServiceId ??
+        (widget.services.isNotEmpty ? widget.services.first['id']?.toString() : null);
+    _loadInitialBookingAndSlots();
   }
 
-  Future<void> _loadActiveBooking() async {
+  @override
+  void dispose() {
+    _lookupController.dispose();
+    _nameController.dispose();
+    _phoneController.dispose();
+    _emailController.dispose();
+    _notesController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadInitialBookingAndSlots() async {
     setState(() => _isLoading = true);
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final id = prefs.getString('rifai_active_booking_id');
-      if (id != null) {
-        final res = await supabase.from('appointments').select().eq('id', id).maybeSingle();
-        if (res != null) {
-          setState(() {
-            _activeBookingId = id;
-            _activeBookingDetails = Map<String, dynamic>.from(res);
-            _name = res['patient_name'] ?? '';
-            _phone = res['phone'] ?? '';
-            _selectedServiceId = res['service_id']?.toString();
-            final dateStr = res['appointment_date'] as String?;
-            if (dateStr != null) {
-              _selectedDate = DateTime.tryParse(dateStr);
-            }
-            _selectedTime = res['appointment_time'] as String?;
-            _notes = res['notes'] ?? '';
-          });
-        } else {
-          await prefs.remove('rifai_active_booking_id');
-        }
+      const serverOnly = GetOptions(source: Source.server);
+      final snap = await firestore
+          .collection('Appointments')
+          .where('device_id', isEqualTo: getSessionDeviceId())
+          .get(serverOnly);
+
+      final active = snap.docs
+          .map((d) => {'id': d.id, ...d.data()})
+          .where((a) => a['status'] == 'pending' || a['status'] == 'approved')
+          .toList()
+        ..sort((a, b) => (b['created_at_iso'] ?? '').toString().compareTo((a['created_at_iso'] ?? '').toString()));
+
+      if (active.isNotEmpty) {
+        _applyLoadedBooking(active.first);
+      }
+      await _loadBookedSlotsForDate(_selectedDate);
+    } catch (e) {
+      debugPrint('Error loading live Firebase booking: $e');
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    }
+  }
+
+  void _applyLoadedBooking(Map<String, dynamic> booking) {
+    _activeBookingId = booking['id']?.toString();
+    _activeBookingDetails = booking;
+    _nameController.text = (booking['patient_name'] ?? '').toString();
+    _phoneController.text = (booking['phone'] ?? '').toString();
+    _emailController.text = (booking['email'] ?? '').toString();
+    _notesController.text = (booking['notes'] ?? '').toString();
+    if (booking['service_id'] != null) {
+      _selectedServiceId = booking['service_id'].toString();
+    }
+    final parsedDate = DateTime.tryParse((booking['appointment_date'] ?? '').toString());
+    if (parsedDate != null) {
+      _selectedDate = parsedDate;
+    }
+    final timeVal = (booking['appointment_time'] ?? '').toString();
+    if (_timeSlots.contains(timeVal)) {
+      _selectedTime = timeVal;
+    }
+  }
+
+  Future<void> _loadBookedSlotsForDate(DateTime date) async {
+    if (mounted) setState(() => _isCheckingSlots = true);
+    try {
+      const serverOnly = GetOptions(source: Source.server);
+      final dateStr = _formatDateIso(date);
+      final snap = await firestore
+          .collection('Appointments')
+          .where('appointment_date', isEqualTo: dateStr)
+          .get(serverOnly);
+
+      final taken = snap.docs
+          .map((d) => d.data())
+          .where((a) => a['status'] != 'cancelled')
+          .map((a) => (a['appointment_time'] ?? '').toString())
+          .where((t) => t.isNotEmpty)
+          .toList();
+
+      if (_isEditingActive && _activeBookingDetails?['appointment_date'] == dateStr) {
+        taken.remove(_activeBookingDetails?['appointment_time']);
+      }
+
+      if (mounted) {
+        setState(() {
+          _bookedSlots = taken;
+          if (taken.contains(_selectedTime)) {
+            final freeSlot = _timeSlots.firstWhere(
+              (s) => !taken.contains(s),
+              orElse: () => _selectedTime,
+            );
+            _selectedTime = freeSlot;
+          }
+        });
       }
     } catch (e) {
-      debugPrint('Error loading active booking: $e');
+      debugPrint('Error checking booked slots: $e');
+      if (mounted) setState(() => _bookedSlots = []);
     } finally {
-      setState(() => _isLoading = false);
+      if (mounted) setState(() => _isCheckingSlots = false);
     }
   }
 
-  Future<void> _saveActiveBookingId(String id) async {
+  Future<Map<String, dynamic>?> _findActiveByPhone(String phone) async {
+    const serverOnly = GetOptions(source: Source.server);
+    final normalized = normalizePhone(phone);
+    final snap = await firestore.collection('Appointments').get(serverOnly);
+    final matches = snap.docs
+        .map((d) => {'id': d.id, ...d.data()})
+        .where((a) =>
+            (a['status'] == 'pending' || a['status'] == 'approved') &&
+            normalizePhone((a['phone'] ?? '').toString()) == normalized)
+        .toList()
+      ..sort((a, b) => (b['created_at_iso'] ?? '').toString().compareTo((a['created_at_iso'] ?? '').toString()));
+    return matches.isNotEmpty ? matches.first : null;
+  }
+
+  Future<void> _handlePhoneLookup() async {
+    final queryPhone = _lookupController.text.trim();
+    if (queryPhone.length < 6) {
+      setState(() => _lookupMessage = isAr ? 'أدخل رقم هاتف صحيح للبحث' : 'Enter a valid phone number');
+      return;
+    }
+    setState(() {
+      _isLookingUp = true;
+      _lookupMessage = null;
+      _error = null;
+    });
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('rifai_active_booking_id', id);
+      final found = await _findActiveByPhone(queryPhone);
+      if (!mounted) return;
+      if (found != null) {
+        setState(() {
+          _applyLoadedBooking(found);
+          _lookupController.clear();
+          _statusBanner = isAr ? 'تم استرجاع حجزك النشط من Firebase' : 'Retrieved your active booking from Firebase';
+        });
+        await _loadBookedSlotsForDate(_selectedDate);
+      } else {
+        setState(() => _lookupMessage = isAr ? 'لا يوجد حجز نشط لهذا الرقم' : 'No active appointment found for this phone');
+      }
     } catch (e) {
-      debugPrint('Error saving active booking ID: $e');
+      if (!mounted) return;
+      setState(() => _lookupMessage = isAr ? 'تعذر البحث في Firebase حالياً' : 'Could not query Firebase right now');
+    } finally {
+      if (mounted) setState(() => _isLookingUp = false);
     }
   }
 
-  Future<void> _removeActiveBookingId() async {
+  Future<void> _submitNewBooking() async {
+    setState(() {
+      _error = null;
+      _statusBanner = null;
+    });
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    if (_bookedSlots.contains(_selectedTime)) {
+      setState(() => _error = isAr ? 'هذا التوقيت محجوز مسبقاً، اختر وقتاً آخر' : 'This slot is already booked. Please choose another.');
+      return;
+    }
+
+    setState(() => _isLoading = true);
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.remove('rifai_active_booking_id');
+      final phoneClean = _phoneController.text.trim();
+      final existing = await _findActiveByPhone(phoneClean);
+      if (existing != null) {
+        if (!mounted) return;
+        setState(() {
+          _applyLoadedBooking(existing);
+          _booked = true;
+          _isLoading = false;
+          _statusBanner = isAr
+              ? 'تم العثور على حجز نشط مسبق بنفس رقم الهاتف.'
+              : 'An active appointment already exists for this phone number.';
+        });
+        return;
+      }
+
+      String serviceName = '';
+      for (final s in widget.services) {
+        if (s['id']?.toString() == _selectedServiceId) {
+          serviceName = (isAr ? s['name_ar'] : s['name_en'] ?? '').toString();
+          break;
+        }
+      }
+
+      final dateStr = _formatDateIso(_selectedDate);
+      final nowIso = DateTime.now().toIso8601String();
+      final payload = <String, dynamic>{
+        'device_id': getSessionDeviceId(),
+        'patient_name': _nameController.text.trim(),
+        'phone': phoneClean,
+        'email': _emailController.text.trim().isEmpty ? null : _emailController.text.trim(),
+        'service_id': _selectedServiceId,
+        'service_name': serviceName,
+        'preferred_language': widget.locale,
+        'appointment_date': dateStr,
+        'appointment_time': _selectedTime,
+        'notes': _notesController.text.trim(),
+        'status': 'pending',
+        'created_at_iso': nowIso,
+        'created_at': FieldValue.serverTimestamp(),
+        'updated_at': FieldValue.serverTimestamp(),
+      };
+
+      final docRef = await firestore.collection('Appointments').add(payload);
+      if (!mounted) return;
+      setState(() {
+        _activeBookingId = docRef.id;
+        _activeBookingDetails = {'id': docRef.id, ...payload};
+        _booked = true;
+        _showConfetti = true;
+        _isLoading = false;
+      });
     } catch (e) {
-      debugPrint('Error removing active booking ID: $e');
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _error = isAr ? 'فشل حفظ الموعد في Firebase: $e' : 'Failed to save appointment in Firebase: $e';
+      });
+    }
+  }
+
+  Future<void> _updateBooking() async {
+    if (_activeBookingId == null) return;
+    if (_bookedSlots.contains(_selectedTime)) {
+      setState(() => _error = isAr ? 'هذا التوقيت محجوز مسبقاً، اختر وقتاً آخر' : 'This time slot is already booked.');
+      return;
+    }
+
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+    try {
+      String serviceName = '';
+      for (final s in widget.services) {
+        if (s['id']?.toString() == _selectedServiceId) {
+          serviceName = (isAr ? s['name_ar'] : s['name_en'] ?? '').toString();
+          break;
+        }
+      }
+      final dateStr = _formatDateIso(_selectedDate);
+      await firestore.collection('Appointments').doc(_activeBookingId!).update({
+        'appointment_date': dateStr,
+        'appointment_time': _selectedTime,
+        'service_id': _selectedServiceId,
+        'service_name': serviceName,
+        'notes': _notesController.text.trim(),
+        'updated_at': FieldValue.serverTimestamp(),
+        'updated_at_iso': DateTime.now().toIso8601String(),
+      });
+
+      if (!mounted) return;
+      final updated = Map<String, dynamic>.from(_activeBookingDetails ?? {});
+      updated['appointment_date'] = dateStr;
+      updated['appointment_time'] = _selectedTime;
+      updated['service_id'] = _selectedServiceId;
+      updated['service_name'] = serviceName;
+      updated['notes'] = _notesController.text.trim();
+
+      setState(() {
+        _activeBookingDetails = updated;
+        _isEditingActive = false;
+        _isLoading = false;
+        _statusBanner = isAr ? 'تم تعديل الموعد في Firebase بنجاح!' : 'Appointment rescheduled in Firebase!';
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _error = isAr ? 'تعذر تعديل الموعد: $e' : 'Failed to update appointment: $e';
+      });
     }
   }
 
   Future<void> _cancelBooking() async {
     if (_activeBookingId == null) return;
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
     try {
-      if (!_activeBookingId!.startsWith('local-')) {
-        await supabase.from('appointments').delete().eq('id', _activeBookingId!);
-      }
-      await _removeActiveBookingId();
+      await firestore.collection('Appointments').doc(_activeBookingId!).delete();
+      if (!mounted) return;
       setState(() {
         _activeBookingId = null;
         _activeBookingDetails = null;
         _booked = false;
         _isEditingActive = false;
-        _selectedDate = null;
-        _selectedTime = null;
-        _name = '';
-        _phone = '';
-        _notes = '';
+        _confirmCancel = false;
+        _nameController.clear();
+        _phoneController.clear();
+        _emailController.clear();
+        _notesController.clear();
+        _isLoading = false;
+        _statusBanner = isAr ? 'تم إلغاء الحجز وحذفه بنجاح' : 'Appointment cancelled successfully';
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(isAr ? 'تم إلغاء الحجز بنجاح' : 'Appointment cancelled successfully')),
-      );
+      await _loadBookedSlotsForDate(_selectedDate);
     } catch (e) {
-      setState(() => _error = e.toString());
-    } finally {
-      setState(() => _isLoading = false);
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _error = isAr ? 'فشل إلغاء الحجز: $e' : 'Failed to cancel appointment: $e';
+      });
     }
   }
 
-  Future<void> _updateBooking() async {
-    if (_activeBookingId == null || _selectedDate == null || _selectedTime == null) return;
-    setState(() => _isLoading = true);
-    try {
-      final dateStr = '${_selectedDate!.year}-${_selectedDate!.month.toString().padLeft(2, '0')}-${_selectedDate!.day.toString().padLeft(2, '0')}';
-      
-      Map<String, dynamic> updatedDetails;
-      if (_activeBookingId!.startsWith('local-')) {
-        updatedDetails = Map<String, dynamic>.from(_activeBookingDetails ?? {});
-        updatedDetails['appointment_date'] = dateStr;
-        updatedDetails['appointment_time'] = _selectedTime;
-      } else {
-        final res = await supabase.from('appointments').update({
-          'appointment_date': dateStr,
-          'appointment_time': _selectedTime,
-        }).eq('id', _activeBookingId!).select().single();
-        updatedDetails = Map<String, dynamic>.from(res);
-      }
-
-      setState(() {
-        _activeBookingDetails = updatedDetails;
-        _isEditingActive = false;
-      });
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(isAr ? 'تم تعديل موعد الحجز بنجاح!' : 'Successfully rescheduled appointment!')),
-      );
-    } catch (e) {
-      setState(() => _error = e.toString());
-    } finally {
-      setState(() => _isLoading = false);
+  String? _safeSelectedServiceId() {
+    if (widget.services.isEmpty) return null;
+    final ids = widget.services.map((s) => s['id']?.toString()).whereType<String>().toSet();
+    if (_selectedServiceId != null && ids.contains(_selectedServiceId)) {
+      return _selectedServiceId;
     }
+    return widget.services.first['id']?.toString();
   }
 
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
-      return const SizedBox(
-        height: 400,
-        child: Center(child: CircularProgressIndicator(color: Color(0xFF14D8FF))),
-      );
+      return const Center(child: CircularProgressIndicator(color: Color(0xFF14D8FF)));
     }
 
-    // SUCCESS SCREEN (After fresh booking)
-    if (_booked) {
-      return Padding(
-        padding: const EdgeInsets.all(24.0),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(Icons.check_circle_outline, color: Color(0xFF14D8FF), size: 64),
-            const SizedBox(height: 16),
-            Text(isAr ? 'تم حجز موعدك بنجاح!' : 'Booking Confirmed!', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white)),
-            const SizedBox(height: 8),
-            Text(
-              isAr 
-                ? 'سيتواصل معك المنسق لتأكيد الموعد قريباً.' 
-                : 'Our coordinator will contact you shortly to confirm.', 
-              style: const TextStyle(color: Colors.white54, fontSize: 12), 
-              textAlign: TextAlign.center
+    if (_booked && _activeBookingDetails != null) {
+      return Stack(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(24.0),
+            child: Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.check_circle_outline, color: Color(0xFF14D8FF), size: 64),
+                  const SizedBox(height: 16),
+                  Text(
+                    isAr ? 'تم تسجيل حجزك بنجاح!' : 'Booking Confirmed!',
+                    style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold, color: Colors.white),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    _statusBanner ??
+                        (isAr
+                            ? 'تم حفظ الموعد مباشرة في Firebase. سيتواصل معك المنسق قريباً.'
+                            : 'Saved directly to Firebase. Our clinic coordinator will confirm shortly.'),
+                    style: const TextStyle(color: Colors.white70, fontSize: 12),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 24),
+                  ElevatedButton(
+                    onPressed: () => setState(() {
+                      _booked = false;
+                      _showConfetti = false;
+                    }),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF14D8FF),
+                      foregroundColor: const Color(0xFF001F27),
+                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    ),
+                    child: Text(
+                      isAr ? 'إدارة الحجز الحالي' : 'Manage Active Booking',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 24),
-            ElevatedButton(
-              onPressed: () {
-                _loadActiveBooking();
-                setState(() => _booked = false);
-              },
-              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF14D8FF)),
-              child: Text(isAr ? 'عرض حجز الموعد الحالي' : 'View Active Booking', style: const TextStyle(color: Colors.black)),
-            )
-          ],
-        ),
+          ),
+          if (_showConfetti)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: ConfettiBurstOverlay(
+                  onComplete: () {
+                    if (mounted) {
+                      setState(() => _showConfetti = false);
+                    }
+                  },
+                ),
+              ),
+            ),
+        ],
       );
     }
 
-    // ACTIVE BOOKING (Anti-spam panel)
     if (_activeBookingId != null && _activeBookingDetails != null && !_isEditingActive) {
-      final patientName = _activeBookingDetails!['patient_name'] ?? '';
-      final dateStr = _activeBookingDetails!['appointment_date'] ?? '';
-      final timeStr = _activeBookingDetails!['appointment_time'] ?? '';
+      final patientName = (_activeBookingDetails!['patient_name'] ?? '').toString();
+      final patientPhone = (_activeBookingDetails!['phone'] ?? '').toString();
+      final dateStr = (_activeBookingDetails!['appointment_date'] ?? '').toString();
+      final timeStr = (_activeBookingDetails!['appointment_time'] ?? '').toString();
       final serviceId = _activeBookingDetails!['service_id']?.toString();
-      final serviceMap = widget.services.firstWhere((s) => s['id']?.toString() == serviceId, orElse: () => <String, dynamic>{});
-      final serviceName = isAr ? (serviceMap['name_ar'] ?? '') : (serviceMap['name_en'] ?? '');
+      final serviceMap = widget.services.firstWhere(
+        (s) => s['id']?.toString() == serviceId,
+        orElse: () => <String, dynamic>{},
+      );
+      final serviceName = (isAr ? (serviceMap['name_ar'] ?? '') : (serviceMap['name_en'] ?? '')).toString();
 
       return SingleChildScrollView(
         physics: const BouncingScrollPhysics(),
-        padding: const EdgeInsets.all(24.0),
+        padding: const EdgeInsets.all(20.0),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const SizedBox(height: 16),
+            if (_statusBanner != null) ...[
+              _bannerBox(_statusBanner!, isError: false),
+              const SizedBox(height: 12),
+            ],
+            if (_error != null) ...[
+              _bannerBox(_error!, isError: true),
+              const SizedBox(height: 12),
+            ],
             Container(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
                 color: const Color(0xFF161D1F),
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFF14D8FF).withOpacity(0.2)),
+                border: Border.all(color: const Color(0xFF14D8FF).withOpacity(0.25)),
               ),
               child: Column(
                 children: [
-                  const Icon(Icons.verified_user_outlined, color: Color(0xFF14D8FF), size: 48),
-                  const SizedBox(height: 12),
+                  const Icon(Icons.verified_user_outlined, color: Color(0xFF14D8FF), size: 46),
+                  const SizedBox(height: 10),
                   Text(
                     isAr ? 'لديك حجز موعد نشط!' : 'You Have an Active Booking!',
                     style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: Colors.white),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 6),
                   Text(
-                    isAr 
-                      ? 'يُسمح بحجز موعد واحد نشط لكل جهاز لمنع تكرار الحجوزات. يمكنك تعديل الموعد أو إلغاؤه أدناه.' 
-                      : 'Only one active appointment is allowed per device. You can reschedule or cancel it below.',
-                    style: const TextStyle(color: Colors.white54, fontSize: 11),
+                    isAr
+                        ? 'يمكنك تعديل التاريخ أو الوقت أو الخدمة أو إلغاء الحجز مباشرة.'
+                        : 'You can reschedule your date, time, or service, or cancel below.',
+                    style: const TextStyle(color: Colors.white54, fontSize: 12),
                     textAlign: TextAlign.center,
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 24),
-            Align(
-              alignment: isAr ? Alignment.centerRight : Alignment.centerLeft,
-              child: Text(
-                isAr ? 'تفاصيل الموعد الحالي' : 'Current Booking Summary',
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.white),
-              ),
-            ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 18),
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
@@ -1224,84 +2179,112 @@ class _BookingScreenState extends State<BookingScreen> {
               ),
               child: Column(
                 children: [
-                  _buildSummaryRow(isAr ? 'اسم المريض:' : 'Patient Name:', patientName),
+                  _buildSummaryRow(isAr ? 'اسم المريض:' : 'Patient:', patientName),
+                  const Divider(color: Colors.white10, height: 22),
+                  _buildSummaryRow(isAr ? 'رقم الهاتف:' : 'Phone:', patientPhone),
                   if (serviceName.isNotEmpty) ...[
-                    const Divider(color: Colors.white10, height: 24),
-                    _buildSummaryRow(isAr ? 'الخدمة المطلوبة:' : 'Treatment Service:', serviceName),
+                    const Divider(color: Colors.white10, height: 22),
+                    _buildSummaryRow(isAr ? 'الخدمة:' : 'Service:', serviceName),
                   ],
-                  const Divider(color: Colors.white10, height: 24),
+                  const Divider(color: Colors.white10, height: 22),
                   _buildSummaryRow(isAr ? 'التاريخ والوقت:' : 'Date & Time:', '$dateStr @ $timeStr', valueColor: const Color(0xFF14D8FF)),
-                  const Divider(color: Colors.white10, height: 24),
-                  _buildSummaryRow(isAr ? 'حالة الطلب:' : 'Request Status:', isAr ? 'بانتظار التأكيد' : 'Pending Confirmation', valueColor: Colors.greenAccent),
+                  const Divider(color: Colors.white10, height: 22),
+                  _buildSummaryRow(isAr ? 'الحالة:' : 'Status:', isAr ? 'بانتظار التأكيد' : 'Pending', valueColor: Colors.greenAccent),
                 ],
               ),
             ),
-            const SizedBox(height: 32),
-            GestureDetector(
-              onTap: () => setState(() => _isEditingActive = true),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 16),
+            const SizedBox(height: 22),
+            if (_confirmCancel)
+              Container(
+                padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
-                  gradient: const LinearGradient(colors: [Color(0xFF03D4ED), Color(0xFF14D8FF)]),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(Icons.edit_calendar, color: Color(0xFF001F27), size: 18),
-                    const SizedBox(width: 8),
-                    Text(
-                      isAr ? 'تعديل تاريخ أو وقت الموعد' : 'Reschedule Appointment',
-                      style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF001F27), fontSize: 13),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            GestureDetector(
-              onTap: _cancelBooking,
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
                   color: Colors.red.withOpacity(0.1),
-                  border: Border.all(color: Colors.redAccent.withOpacity(0.3)),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: Colors.redAccent.withOpacity(0.4)),
                 ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                child: Column(
                   children: [
-                    const Icon(Icons.delete_outline, color: Colors.redAccent, size: 18),
-                    const SizedBox(width: 8),
                     Text(
-                      isAr ? 'إلغاء حجز الموعد' : 'Cancel Appointment',
-                      style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.redAccent, fontSize: 13),
+                      isAr ? 'هل أنت متأكد من إلغاء هذا الموعد؟' : 'Are you sure you want to cancel this booking?',
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.white),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () => setState(() => _confirmCancel = false),
+                            child: Text(isAr ? 'تراجع' : 'Keep'),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: ElevatedButton(
+                            onPressed: _cancelBooking,
+                            style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
+                            child: Text(isAr ? 'تأكيد الإلغاء' : 'Yes, Cancel', style: const TextStyle(color: Colors.white)),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
+              )
+            else ...[
+              ElevatedButton.icon(
+                onPressed: () async {
+                  setState(() {
+                    _isEditingActive = true;
+                    _error = null;
+                    _statusBanner = null;
+                  });
+                  await _loadBookedSlotsForDate(_selectedDate);
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF14D8FF),
+                  foregroundColor: const Color(0xFF001F27),
+                  padding: const EdgeInsets.symmetric(vertical: 15),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                ),
+                icon: const Icon(Icons.edit_calendar, size: 18),
+                label: Text(
+                  isAr ? 'تعديل الموعد أو الخدمة' : 'Reschedule / Edit',
+                  style: const TextStyle(fontWeight: FontWeight.w900),
+                ),
               ),
-            ),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                onPressed: () => setState(() => _confirmCancel = true),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.redAccent,
+                  side: BorderSide(color: Colors.redAccent.withOpacity(0.4)),
+                  padding: const EdgeInsets.symmetric(vertical: 15),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                ),
+                icon: const Icon(Icons.delete_outline, size: 18),
+                label: Text(isAr ? 'إلغاء الحجز' : 'Cancel Appointment', style: const TextStyle(fontWeight: FontWeight.bold)),
+              ),
+            ],
           ],
         ),
       );
     }
 
-    // EDITING / RESCHEDULING DATE AND TIME ONLY
     if (_isEditingActive) {
+      final safeService = _safeSelectedServiceId();
       return SingleChildScrollView(
         physics: const BouncingScrollPhysics(),
-        padding: const EdgeInsets.all(24.0),
+        padding: const EdgeInsets.all(20.0),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  isAr ? 'اختر الموعد الجديد' : 'Reschedule Date & Time',
-                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: Colors.white),
+                  isAr ? 'تعديل موعد الزيارة' : 'Reschedule Appointment',
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: Colors.white),
                 ),
                 IconButton(
                   onPressed: () => setState(() => _isEditingActive = false),
@@ -1309,259 +2292,402 @@ class _BookingScreenState extends State<BookingScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 16),
             if (_error != null) ...[
-              Text(_error!, style: const TextStyle(color: Colors.redAccent, fontSize: 11)),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
+              _bannerBox(_error!, isError: true),
             ],
-            GestureDetector(
-              onTap: () async {
-                final date = await showDatePicker(
-                  context: context,
-                  initialDate: _selectedDate ?? DateTime.now().add(const Duration(days: 1)),
-                  firstDate: DateTime.now(),
-                  lastDate: DateTime.now().add(const Duration(days: 90)),
-                );
-                if (date != null) setState(() => _selectedDate = date);
-              },
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-                decoration: BoxDecoration(border: Border.all(color: Colors.white24), borderRadius: BorderRadius.circular(12)),
-                child: Row(
-                  children: [
-                    const Icon(Icons.calendar_month_outlined, color: Color(0xFF14D8FF)),
-                    const SizedBox(width: 12),
-                    Text(_selectedDate == null ? (isAr ? 'اختر تاريخ الموعد الجديد' : 'Choose New Date') : '${_selectedDate!.year}-${_selectedDate!.month}-${_selectedDate!.day}'),
-                  ],
+            const SizedBox(height: 14),
+            if (widget.services.isNotEmpty) ...[
+              DropdownButtonFormField<String>(
+                isExpanded: true,
+                value: safeService,
+                dropdownColor: const Color(0xFF161D1F),
+                items: widget.services.map((s) {
+                  return DropdownMenuItem<String>(
+                    value: s['id']?.toString(),
+                    child: Text((isAr ? (s['name_ar'] ?? '') : (s['name_en'] ?? '')).toString()),
+                  );
+                }).toList(),
+                decoration: InputDecoration(
+                  labelText: isAr ? 'الخدمة المطلوبة' : 'Treatment Service',
+                  prefixIcon: const Icon(Icons.medical_services_outlined, color: Color(0xFF14D8FF)),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                 ),
+                onChanged: (val) => setState(() => _selectedServiceId = val),
+              ),
+              const SizedBox(height: 16),
+            ],
+            _buildDateScroller(),
+            const SizedBox(height: 16),
+            _buildTimeSlotGrid(),
+            const SizedBox(height: 16),
+            TextFormField(
+              controller: _notesController,
+              maxLines: 2,
+              decoration: InputDecoration(
+                labelText: isAr ? 'ملاحظات إضافية' : 'Appointment Notes',
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
               ),
             ),
-            const SizedBox(height: 24),
-            Text(isAr ? 'الوقت المفضل الجديد' : 'New Preferred Slot', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: ['09:30 AM', '11:00 AM', '02:30 PM', '04:30 PM'].map((t) {
-                final sel = _selectedTime == t;
-                return GestureDetector(
-                  onTap: () => setState(() => _selectedTime = t),
-                  child: Chip(
-                    backgroundColor: sel ? const Color(0xFF14D8FF).withOpacity(0.2) : Colors.white10,
-                    side: BorderSide(color: sel ? const Color(0xFF14D8FF) : Colors.transparent),
-                    label: Text(t, style: TextStyle(color: sel ? const Color(0xFF14D8FF) : Colors.white, fontSize: 12)),
-                  ),
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 40),
-            GestureDetector(
-              onTap: _updateBooking,
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
-                  gradient: const LinearGradient(colors: [Color(0xFF03D4ED), Color(0xFF14D8FF)]),
-                ),
-                child: Center(
-                  child: Text(
-                    isAr ? 'حفظ وتأكيد التغييرات' : 'Save & Confirm Changes',
-                    style: const TextStyle(fontWeight: FontWeight.w900, color: Color(0xFF001F27)),
-                  ),
-                ),
+            const SizedBox(height: 22),
+            ElevatedButton(
+              onPressed: _updateBooking,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF14D8FF),
+                foregroundColor: const Color(0xFF001F27),
+                padding: const EdgeInsets.symmetric(vertical: 15),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
               ),
-            ),
-            const SizedBox(height: 12),
-            GestureDetector(
-              onTap: () => setState(() => _isEditingActive = false),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
-                  color: Colors.white10,
-                ),
-                child: Center(
-                  child: Text(
-                    isAr ? 'إلغاء التعديل' : 'Cancel Rescheduling',
-                    style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white70),
-                  ),
-                ),
-              ),
+              child: Text(isAr ? 'حفظ التغييرات' : 'Save Changes', style: const TextStyle(fontWeight: FontWeight.w900)),
             ),
           ],
         ),
       );
     }
 
-    // STANDARD FIRST TIME BOOKING FORM
+    // Standard new booking view
+    final safeService = _safeSelectedServiceId();
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
       padding: const EdgeInsets.all(20.0),
       child: Form(
         key: _formKey,
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(isAr ? 'طلب حجز موعد مباشر' : 'Request Real-time Appointment', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white)),
-            const SizedBox(height: 16),
-            if (_error != null) ...[
-              Text(_error!, style: const TextStyle(color: Colors.redAccent, fontSize: 11)),
+            if (_statusBanner != null) ...[
+              _bannerBox(_statusBanner!, isError: false),
               const SizedBox(height: 12),
             ],
-            TextFormField(
-              initialValue: _name,
-              decoration: InputDecoration(labelText: isAr ? 'الاسم بالكامل' : 'Full Name', prefixIcon: const Icon(Icons.person_outline, color: Color(0xFF14D8FF))),
-              validator: (val) => val == null || val.isEmpty ? (isAr ? 'الرجاء إدخال الاسم' : 'Required') : null,
-              onSaved: (val) => _name = val ?? '',
-            ),
-            const SizedBox(height: 16),
-            TextFormField(
-              initialValue: _phone,
-              keyboardType: TextInputType.phone,
-              decoration: InputDecoration(labelText: isAr ? 'رقم الهاتف' : 'Phone Number', prefixIcon: const Icon(Icons.phone_outlined, color: Color(0xFF14D8FF))),
-              validator: (val) => val == null || val.isEmpty ? (isAr ? 'الرجاء إدخال الهاتف' : 'Required') : null,
-              onSaved: (val) => _phone = val ?? '',
-            ),
-            const SizedBox(height: 16),
-            DropdownButtonFormField<String>(
-              value: _selectedServiceId,
-              items: widget.services.map((s) {
-                return DropdownMenuItem(value: s['id']?.toString(), child: Text(isAr ? (s['name_ar'] ?? '') : (s['name_en'] ?? '')));
-              }).toList(),
-              decoration: InputDecoration(labelText: isAr ? 'الخدمة المطلوبة' : 'Requested Service', prefixIcon: const Icon(Icons.medical_services_outlined, color: Color(0xFF14D8FF))),
-              onChanged: (val) => setState(() => _selectedServiceId = val),
-              validator: (val) => val == null ? (isAr ? 'الرجاء اختيار خدمة' : 'Required') : null,
-            ),
-            const SizedBox(height: 16),
-            GestureDetector(
-              onTap: () async {
-                final date = await showDatePicker(
-                  context: context,
-                  initialDate: DateTime.now().add(const Duration(days: 1)),
-                  firstDate: DateTime.now(),
-                  lastDate: DateTime.now().add(const Duration(days: 90)),
-                );
-                if (date != null) setState(() => _selectedDate = date);
-              },
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-                decoration: BoxDecoration(border: Border.all(color: Colors.white24), borderRadius: BorderRadius.circular(12)),
-                child: Row(
-                  children: [
-                    const Icon(Icons.calendar_month_outlined, color: Color(0xFF14D8FF)),
-                    const SizedBox(width: 12),
-                    Text(_selectedDate == null ? (isAr ? 'اختر تاريخ الموعد' : 'Choose Date') : '${_selectedDate!.year}-${_selectedDate!.month}-${_selectedDate!.day}'),
+            if (_error != null) ...[
+              _bannerBox(_error!, isError: true),
+              const SizedBox(height: 12),
+            ],
+
+            // Lookup existing booking by Phone
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: Colors.white.withOpacity(0.03),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: Colors.white10),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    isAr ? 'هل لديك حجز سابق؟ ابحث برقم هاتفك' : 'Already booked? Find your booking by phone',
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFFBBC9CE)),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _lookupController,
+                          keyboardType: TextInputType.phone,
+                          decoration: InputDecoration(
+                            hintText: '+964 750 ...',
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      ElevatedButton(
+                        onPressed: _isLookingUp ? null : _handlePhoneLookup,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF14D8FF).withOpacity(0.2),
+                          foregroundColor: const Color(0xFF14D8FF),
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                        ),
+                        child: Text(_isLookingUp ? '...' : (isAr ? 'بحث' : 'Find')),
+                      ),
+                    ],
+                  ),
+                  if (_lookupMessage != null) ...[
+                    const SizedBox(height: 6),
+                    Text(_lookupMessage!, style: const TextStyle(fontSize: 11, color: Colors.amberAccent)),
                   ],
-                ),
+                ],
               ),
             ),
-            const SizedBox(height: 16),
-            if (_selectedDate != null) ...[
-              Text(isAr ? 'الوقت المفضل' : 'Preferred Slot', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                children: ['09:30 AM', '11:00 AM', '02:30 PM', '04:30 PM'].map((t) {
-                  final sel = _selectedTime == t;
-                  return GestureDetector(
-                    onTap: () => setState(() => _selectedTime = t),
-                    child: Chip(
-                      backgroundColor: sel ? const Color(0xFF14D8FF).withOpacity(0.2) : Colors.white10,
-                      label: Text(t, style: TextStyle(color: sel ? const Color(0xFF14D8FF) : Colors.white)),
-                    ),
+
+            const SizedBox(height: 18),
+            Text(
+              isAr ? 'حجز موعد جديد مباشر' : 'Book a Live Appointment',
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
+            ),
+            const SizedBox(height: 14),
+
+            if (widget.services.isNotEmpty) ...[
+              DropdownButtonFormField<String>(
+                isExpanded: true,
+                value: safeService,
+                dropdownColor: const Color(0xFF161D1F),
+                items: widget.services.map((s) {
+                  return DropdownMenuItem<String>(
+                    value: s['id']?.toString(),
+                    child: Text((isAr ? (s['name_ar'] ?? '') : (s['name_en'] ?? '')).toString()),
                   );
                 }).toList(),
+                decoration: InputDecoration(
+                  labelText: isAr ? 'الخدمة المطلوبة' : 'Requested Service',
+                  prefixIcon: const Icon(Icons.medical_services_outlined, color: Color(0xFF14D8FF)),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                onChanged: (val) => setState(() => _selectedServiceId = val),
               ),
               const SizedBox(height: 16),
             ],
+
+            _buildDateScroller(),
+            const SizedBox(height: 16),
+            _buildTimeSlotGrid(),
+            const SizedBox(height: 16),
+
             TextFormField(
-              initialValue: _notes,
-              maxLines: 2,
-              decoration: InputDecoration(labelText: isAr ? 'ملاحظات أو أعراض' : 'Notes / Symptoms', prefixIcon: const Icon(Icons.chat_bubble_outline, color: Color(0xFF14D8FF))),
-              onSaved: (val) => _notes = val ?? '',
+              controller: _nameController,
+              decoration: InputDecoration(
+                labelText: isAr ? 'الاسم بالكامل *' : 'Full Name *',
+                prefixIcon: const Icon(Icons.person_outline, color: Color(0xFF14D8FF)),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              validator: (val) => val == null || val.trim().length < 2
+                  ? (isAr ? 'الرجاء إدخال الاسم الكامل' : 'Full name is required')
+                  : null,
             ),
-            const SizedBox(height: 24),
-            _isLoading
-                ? const Center(child: CircularProgressIndicator(color: Color(0xFF14D8FF)))
-                : GestureDetector(
-                    onTap: () async {
-                      if (_selectedDate == null || _selectedTime == null) {
-                        setState(() => _error = isAr ? 'يرجى تحديد التاريخ والوقت' : 'Date & Time are required');
-                        return;
-                      }
-                      if (_formKey.currentState?.validate() ?? false) {
-                        _formKey.currentState?.save();
-                        setState(() { _isLoading = true; _error = null; });
-                        try {
-                          final dateStr = '${_selectedDate!.year}-${_selectedDate!.month.toString().padLeft(2, '0')}-${_selectedDate!.day.toString().padLeft(2, '0')}';
-                          
-                          // ANTI-SPAM check: check if there's an existing pending booking with the same phone
-                          Map<String, dynamic>? existingBooking;
-                          try {
-                            final List<dynamic> existingList = await supabase
-                                .from('appointments')
-                                .select()
-                                .eq('phone', _phone)
-                                .eq('status', 'pending');
-                            if (existingList.isNotEmpty) {
-                              existingBooking = Map<String, dynamic>.from(existingList.first);
-                            }
-                          } catch (checkErr) {
-                            debugPrint('Error during anti-spam check: $checkErr');
-                          }
+            const SizedBox(height: 12),
 
-                          if (existingBooking != null) {
-                            final String existingId = existingBooking['id']!.toString();
-                            await _saveActiveBookingId(existingId);
-                            setState(() {
-                              _isLoading = false;
-                              _booked = true;
-                              _activeBookingId = existingId;
-                              _activeBookingDetails = existingBooking;
-                            });
-                            return;
-                          }
+            TextFormField(
+              controller: _phoneController,
+              keyboardType: TextInputType.phone,
+              decoration: InputDecoration(
+                labelText: isAr ? 'رقم الهاتف *' : 'Phone Number *',
+                prefixIcon: const Icon(Icons.phone_outlined, color: Color(0xFF14D8FF)),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              validator: (val) => val == null || val.trim().length < 6
+                  ? (isAr ? 'الرجاء إدخال رقم هاتف صحيح' : 'Valid phone number required')
+                  : null,
+            ),
+            const SizedBox(height: 12),
 
-                          final res = await supabase.from('appointments').insert({
-                            'patient_name': _name,
-                            'phone': _phone,
-                            'service_id': _selectedServiceId,
-                            'preferred_language': widget.locale,
-                            'appointment_date': dateStr,
-                            'appointment_time': _selectedTime,
-                            'notes': _notes,
-                            'status': 'pending'
-                          }).select().single();
-                          
-                          final newId = res['id']?.toString();
-                          if (newId != null) {
-                            await _saveActiveBookingId(newId);
-                          }
-                          setState(() { 
-                            _isLoading = false; 
-                            _booked = true; 
-                            _activeBookingId = newId;
-                            _activeBookingDetails = Map<String, dynamic>.from(res);
-                          });
-                        } catch (e) {
-                          setState(() { 
-                            _isLoading = false; 
-                            _error = e.toString(); 
-                          });
-                        }
-                      }
-                    },
-                    child: Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), gradient: const LinearGradient(colors: [Color(0xFF03D4ED), Color(0xFF14D8FF)])),
-                      child: Center(child: Text(isAr ? 'إرسال طلب الحجز' : 'Send Booking Request', style: const TextStyle(fontWeight: FontWeight.w900, color: Color(0xFF001F27)))),
-                    ),
-                  )
+            TextFormField(
+              controller: _emailController,
+              keyboardType: TextInputType.emailAddress,
+              decoration: InputDecoration(
+                labelText: isAr ? 'البريد الإلكتروني (اختياري)' : 'Email (Optional)',
+                prefixIcon: const Icon(Icons.email_outlined, color: Color(0xFF14D8FF)),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            TextFormField(
+              controller: _notesController,
+              maxLines: 2,
+              decoration: InputDecoration(
+                labelText: isAr ? 'ملاحظات أو أعراض (اختياري)' : 'Notes / Symptoms (Optional)',
+                prefixIcon: const Icon(Icons.chat_bubble_outline, color: Color(0xFF14D8FF)),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
+            const SizedBox(height: 22),
+
+            ElevatedButton(
+              onPressed: _submitNewBooking,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF14D8FF),
+                foregroundColor: const Color(0xFF001F27),
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              ),
+              child: Text(
+                isAr ? 'تأكيد وحجز الموعد' : 'Confirm & Schedule Appointment',
+                style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
+              ),
+            ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildDateScroller() {
+    final base = DateTime.now();
+    final days = List.generate(21, (i) => DateTime(base.year, base.month, base.day + i));
+    final weekdaysAr = ['أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'];
+    final weekdaysEn = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              isAr ? 'اختر التاريخ' : 'Choose Date',
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF14D8FF)),
+            ),
+            TextButton.icon(
+              onPressed: () async {
+                final picked = await showDatePicker(
+                  context: context,
+                  initialDate: _selectedDate,
+                  firstDate: DateTime.now(),
+                  lastDate: DateTime.now().add(const Duration(days: 120)),
+                );
+                if (picked != null && mounted) {
+                  setState(() => _selectedDate = picked);
+                  await _loadBookedSlotsForDate(picked);
+                }
+              },
+              icon: const Icon(Icons.calendar_month, size: 15, color: Color(0xFF14D8FF)),
+              label: Text(_formatDateIso(_selectedDate), style: const TextStyle(fontSize: 11, color: Colors.white70)),
+            ),
+          ],
+        ),
+        SizedBox(
+          height: 68,
+          child: ListView.builder(
+            scrollDirection: Axis.horizontal,
+            itemCount: days.length,
+            itemBuilder: (context, idx) {
+              final d = days[idx];
+              final isSel = _formatDateIso(d) == _formatDateIso(_selectedDate);
+              final label = idx == 0
+                  ? (isAr ? 'اليوم' : 'Today')
+                  : (isAr ? weekdaysAr[d.weekday % 7] : weekdaysEn[d.weekday % 7]);
+              return GestureDetector(
+                onTap: () async {
+                  setState(() => _selectedDate = d);
+                  await _loadBookedSlotsForDate(d);
+                },
+                child: Container(
+                  width: 60,
+                  margin: const EdgeInsets.only(right: 8),
+                  decoration: BoxDecoration(
+                    color: isSel ? const Color(0xFF14D8FF) : const Color(0xFF161D1F),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: isSel ? const Color(0xFF14D8FF) : Colors.white12,
+                    ),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                          color: isSel ? const Color(0xFF001F27) : Colors.white54,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${d.day}',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w900,
+                          color: isSel ? const Color(0xFF001F27) : Colors.white,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildTimeSlotGrid() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              isAr ? 'التوقيت المفضل' : 'Preferred Time Slot',
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF14D8FF)),
+            ),
+            if (_isCheckingSlots)
+              Text(
+                isAr ? 'تحديث...' : 'Checking...',
+                style: const TextStyle(fontSize: 10, color: Colors.white54),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: _timeSlots.map((slot) {
+            final isTaken = _bookedSlots.contains(slot);
+            final isSel = _selectedTime == slot && !isTaken;
+            return GestureDetector(
+              onTap: isTaken ? null : () => setState(() => _selectedTime = slot),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  color: isTaken
+                      ? Colors.white.withOpacity(0.02)
+                      : (isSel ? const Color(0xFF14D8FF).withOpacity(0.2) : const Color(0xFF161D1F)),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: isTaken
+                        ? Colors.white10
+                        : (isSel ? const Color(0xFF14D8FF) : Colors.white12),
+                  ),
+                ),
+                child: Text(
+                  slot,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    decoration: isTaken ? TextDecoration.lineThrough : null,
+                    color: isTaken
+                        ? Colors.white24
+                        : (isSel ? const Color(0xFF14D8FF) : Colors.white),
+                  ),
+                ),
+              ),
+            );
+          }).toList(),
+        ),
+      ],
+    );
+  }
+
+  Widget _bannerBox(String msg, {required bool isError}) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: isError ? Colors.red.withOpacity(0.12) : Colors.green.withOpacity(0.12),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: isError ? Colors.redAccent.withOpacity(0.4) : Colors.greenAccent.withOpacity(0.4)),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            isError ? Icons.error_outline : Icons.check_circle_outline,
+            color: isError ? Colors.redAccent : Colors.greenAccent,
+            size: 18,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              msg,
+              style: TextStyle(fontSize: 12, color: isError ? Colors.redAccent : Colors.greenAccent),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1570,8 +2696,15 @@ class _BookingScreenState extends State<BookingScreen> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label, style: const TextStyle(color: Colors.white38, fontSize: 12)),
-        Text(value, style: TextStyle(color: valueColor, fontWeight: FontWeight.bold, fontSize: 12)),
+        Text(label, style: const TextStyle(color: Colors.white54, fontSize: 12)),
+        const SizedBox(width: 12),
+        Flexible(
+          child: Text(
+            value,
+            style: TextStyle(color: valueColor, fontWeight: FontWeight.bold, fontSize: 12),
+            textAlign: TextAlign.end,
+          ),
+        ),
       ],
     );
   }
@@ -1592,12 +2725,12 @@ class AboutScreen extends StatelessWidget {
     }
 
     final doc = doctors.first;
-    final name = isAr ? (doc['full_name_ar'] ?? '') : (doc['full_name_en'] ?? '');
-    final title = isAr ? (doc['title_ar'] ?? '') : (doc['title_en'] ?? '');
-    final bio = isAr ? (doc['about_ar'] ?? '') : (doc['about_en'] ?? '');
-    final image = doc['image_url'] ?? '';
-    final qualsStr = isAr ? (doc['qualifications_ar'] ?? '') : (doc['qualifications_en'] ?? '');
-    final quals = qualsStr.toString().split('|').where((q) => q.trim().isNotEmpty).toList();
+    final name = (isAr ? (doc['full_name_ar'] ?? '') : (doc['full_name_en'] ?? '')).toString();
+    final title = (isAr ? (doc['title_ar'] ?? '') : (doc['title_en'] ?? '')).toString();
+    final bio = (isAr ? (doc['about_ar'] ?? '') : (doc['about_en'] ?? '')).toString();
+    final qualsStr = (isAr ? (doc['qualifications_ar'] ?? '') : (doc['qualifications_en'] ?? '')).toString();
+    final quals = qualsStr.split('|').map((q) => q.trim()).where((q) => q.isNotEmpty).toList();
+    final years = (doc['experience_years'] ?? '15').toString();
 
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
@@ -1605,124 +2738,655 @@ class AboutScreen extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          const SizedBox(height: 12),
-          _buildProfileImage(
-            imageUrl: image.toString(),
-            size: 110,
-            borderWidth: 3,
-          ),
+          const SizedBox(height: 8),
+          _buildProfileImage(size: 118, borderWidth: 3),
           const SizedBox(height: 16),
-          Text(name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: Colors.white), textAlign: TextAlign.center),
+          Text(name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Colors.white), textAlign: TextAlign.center),
           const SizedBox(height: 6),
-          Text(title, style: const TextStyle(fontSize: 12, color: Color(0xFF14D8FF), fontWeight: FontWeight.bold), textAlign: TextAlign.center),
-          const SizedBox(height: 16),
+          Text(title, style: const TextStyle(fontSize: 13, color: Color(0xFF14D8FF), fontWeight: FontWeight.bold), textAlign: TextAlign.center),
+          const SizedBox(height: 18),
+          Row(
+            children: [
+              _aboutStat('+$years', isAr ? 'سنوات الخبرة' : 'Years Exp'),
+              const SizedBox(width: 8),
+              _aboutStat('+5000', isAr ? 'حالة ناجحة' : 'Cases'),
+              const SizedBox(width: 8),
+              _aboutStat('+10', isAr ? 'شهادات دولية' : 'Awards'),
+            ],
+          ),
+          const SizedBox(height: 18),
           const Divider(color: Colors.white10),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
           Align(
             alignment: isAr ? Alignment.centerRight : Alignment.centerLeft,
-            child: Text(isAr ? 'السيرة المهنية' : 'Professional Biography', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.white)),
+            child: Text(isAr ? 'السيرة المهنية' : 'Professional Biography', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.white)),
           ),
           const SizedBox(height: 8),
           Align(
             alignment: isAr ? Alignment.centerRight : Alignment.centerLeft,
-            child: Text(bio, style: const TextStyle(fontSize: 11, color: Color(0xFF859398), height: 1.6)),
+            child: Text(bio, style: const TextStyle(fontSize: 12, color: Color(0xFFBBC9CE), height: 1.6)),
           ),
           if (quals.isNotEmpty) ...[
             const SizedBox(height: 20),
             Align(
               alignment: isAr ? Alignment.centerRight : Alignment.centerLeft,
-              child: Text(isAr ? 'الشهادات والاعتمادات' : 'Credentials', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.white)),
+              child: Text(isAr ? 'الشهادات والاعتمادات' : 'Credentials', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.white)),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             ...quals.map((q) => Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
+                  padding: const EdgeInsets.only(bottom: 8),
                   child: Row(
                     children: [
-                      const Icon(Icons.verified, color: Color(0xFF14D8FF), size: 14),
+                      const Icon(Icons.verified, color: Color(0xFF14D8FF), size: 16),
                       const SizedBox(width: 8),
-                      Expanded(child: Text(q, style: const TextStyle(fontSize: 11, color: Color(0xFFDDE4E6)))),
+                      Expanded(child: Text(q, style: const TextStyle(fontSize: 12, color: Color(0xFFDDE4E6)))),
                     ],
                   ),
                 )),
-          ]
-        ],
-      ),
-    );
-  }
-}
-
-class ContactScreen extends StatelessWidget {
-  final String locale;
-  final Map<String, dynamic>? settings;
-
-  const ContactScreen({super.key, required this.locale, this.settings});
-
-  bool get isAr => locale == 'ar';
-
-  @override
-  Widget build(BuildContext context) {
-    final phone = settings?['phone'] ?? '+971 4 555 1234';
-    final whatsapp = settings?['whatsapp'] ?? '+971 50 987 6543';
-    final address = isAr ? (settings?['address_ar'] ?? 'جميرا، دبي') : (settings?['address_en'] ?? 'Jumeirah, Dubai');
-    final hours = isAr
-        ? (settings?['working_hours_ar'] ?? 'الأحد - الخميس: 09:00 - 20:00\nالجمعة: 10:00 - 18:00\nالسبت: مغلق')
-        : (settings?['working_hours_en'] ?? 'Sun - Thu: 09:00 - 20:00\nFriday: 10:00 - 18:00\nSaturday: Closed');
-
-    return SingleChildScrollView(
-      physics: const BouncingScrollPhysics(),
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(isAr ? 'تواصل معنا مباشرة' : 'Get In Touch Directly', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white)),
-          const SizedBox(height: 16),
-          _buildItem(Icons.phone_outlined, isAr ? 'اتصل بنا' : 'Call Us', phone, const Color(0xFF14D8FF), () => launchUrl(Uri.parse('tel:${phone.replaceAll(' ', '')}'))),
-          const SizedBox(height: 12),
-          _buildItem(Icons.chat_bubble_outline, isAr ? 'واتساب العيادة' : 'WhatsApp Chat', whatsapp, Colors.green, () => launchUrl(Uri.parse('https://wa.me/${whatsapp.replaceAll(' ', '').replaceAll('+', '')}'))),
-          const SizedBox(height: 12),
-          _buildItem(Icons.location_on_outlined, isAr ? 'عنوان العيادة' : 'Address', address, Colors.orangeAccent, () {}),
-          const SizedBox(height: 24),
-          Container(
-            padding: const EdgeInsets.all(16),
-            width: double.infinity,
-            decoration: BoxDecoration(color: Colors.white.withOpacity(0.02), borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.white12)),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(children: [const Icon(Icons.schedule, color: Color(0xFF14D8FF), size: 16), const SizedBox(width: 8), Text(isAr ? 'ساعات الحضور والعمل' : 'Schedule', style: const TextStyle(fontWeight: FontWeight.bold))]),
-                const SizedBox(height: 8),
-                Text(hours.replaceAll('|', '\n'), style: const TextStyle(fontSize: 11, color: Color(0xFF859398), height: 1.6)),
-              ],
-            ),
-          )
+          ],
         ],
       ),
     );
   }
 
-  Widget _buildItem(IconData icon, String title, String subtitle, Color color, VoidCallback onTap) {
-    return GestureDetector(
-      onTap: onTap,
+  Widget _aboutStat(String value, String label) {
+    return Expanded(
       child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(color: Colors.white.withOpacity(0.01), borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.white.withOpacity(0.04))),
-        child: Row(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        decoration: BoxDecoration(
+          color: const Color(0xFF161D1F),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: Colors.white10),
+        ),
+        child: Column(
           children: [
-            Icon(icon, color: color, size: 20),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: const TextStyle(fontSize: 9, color: Color(0xFF859398))),
-                  Text(subtitle, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white)),
-                ],
-              ),
-            ),
-            const Icon(Icons.arrow_forward_ios, size: 12, color: Colors.white24)
+            Text(value, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: Color(0xFF14D8FF))),
+            const SizedBox(height: 4),
+            Text(label, style: const TextStyle(fontSize: 10, color: Color(0xFF859398)), textAlign: TextAlign.center),
           ],
         ),
       ),
     );
   }
 }
+
+class ContactScreen extends StatefulWidget {
+  final String locale;
+  final Map<String, dynamic>? settings;
+
+  const ContactScreen({super.key, required this.locale, this.settings});
+
+  @override
+  State<ContactScreen> createState() => _ContactScreenState();
+}
+
+class _ContactScreenState extends State<ContactScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final TextEditingController _nameController = TextEditingController();
+  final TextEditingController _phoneController = TextEditingController();
+  final TextEditingController _emailController = TextEditingController();
+  final TextEditingController _subjectController = TextEditingController();
+  final TextEditingController _messageController = TextEditingController();
+
+  bool _isSending = false;
+  bool _sentSuccess = false;
+  String? _sendError;
+
+  bool get isAr => widget.locale == 'ar';
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _phoneController.dispose();
+    _emailController.dispose();
+    _subjectController.dispose();
+    _messageController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _copyToClipboard(String text, String label) async {
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(isAr ? 'تم نسخ $label' : '$label copied'),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
+  Future<void> _sendInquiry() async {
+    setState(() => _sendError = null);
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+
+    setState(() => _isSending = true);
+    try {
+      await firestore.collection('contact_messages').add({
+        'name': _nameController.text.trim(),
+        'phone': _phoneController.text.trim(),
+        'email': _emailController.text.trim().isEmpty ? null : _emailController.text.trim(),
+        'subject': _subjectController.text.trim(),
+        'message': _messageController.text.trim(),
+        'preferred_language': widget.locale,
+        'status': 'unread',
+        'created_at_iso': DateTime.now().toIso8601String(),
+        'created_at': FieldValue.serverTimestamp(),
+      });
+      if (!mounted) return;
+      _nameController.clear();
+      _phoneController.clear();
+      _emailController.clear();
+      _subjectController.clear();
+      _messageController.clear();
+      setState(() {
+        _isSending = false;
+        _sentSuccess = true;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isSending = false;
+        _sendError = isAr ? 'تعذر إرسال الرسالة: $e' : 'Failed to send message: $e';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final phone = (widget.settings?['phone'] ?? '+964 750 123 4567').toString();
+    final whatsapp = (widget.settings?['whatsapp'] ?? '9647501234567').toString();
+    final email = (widget.settings?['email'] ?? 'info@dr-mustafa-clinic.com').toString();
+    final mapUrl = (widget.settings?['google_map'] ?? 'https://maps.google.com/?q=Erbil,Kurdistan,Iraq').toString();
+    final address = (isAr
+            ? (widget.settings?['address_ar'] ?? 'شارع ماجدي مول، عمارة sare المركزية، أربيل')
+            : (widget.settings?['address_en'] ?? 'Majidi Mall Street, Sare Pharmacy Tower, Erbil'))
+        .toString();
+    final rawHours = (isAr
+            ? (widget.settings?['working_hours_ar'] ?? 'السبت - الخميس: ٩:٠٠ صباحاً - ٨:٠٠ مساءً\nالجمعة: ٢:٠٠ مساءً - ٨:٠٠ مساءً')
+            : (widget.settings?['working_hours_en'] ?? 'Sat - Thu: 9:00 AM - 8:00 PM\nFriday: 2:00 PM - 8:00 PM'))
+        .toString();
+
+    final hoursLines = rawHours
+        .split(RegExp(r'\r?\n|\|'))
+        .map((l) => l.trim())
+        .where((l) => l.isNotEmpty)
+        .toList();
+
+    final cleanWa = whatsapp.replaceAll(RegExp(r'[^\d]'), '');
+    final waMsg = Uri.encodeComponent(
+      isAr
+          ? 'مرحباً عيادة د. مصطفى الرفاعي، أود الاستفسار عن الخدمات والمواعيد.'
+          : 'Hello Dr. Mustafa Al-Rifaie Clinic, I would like to inquire about services.',
+    );
+
+    final now = DateTime.now();
+    final isFriday = now.weekday == DateTime.friday;
+    final isOpenNow = isFriday ? (now.hour >= 14 && now.hour < 20) : (now.hour >= 9 && now.hour < 20);
+
+    final socialLinks = <Map<String, String>>[
+      if ((widget.settings?['website'] ?? '').toString().isNotEmpty)
+        {'label': isAr ? 'الموقع الرسمي' : 'Website', 'url': widget.settings!['website'].toString()},
+      if ((widget.settings?['instagram'] ?? '').toString().isNotEmpty)
+        {'label': 'Instagram', 'url': widget.settings!['instagram'].toString()},
+      if ((widget.settings?['facebook'] ?? '').toString().isNotEmpty)
+        {'label': 'Facebook', 'url': widget.settings!['facebook'].toString()},
+      if ((widget.settings?['tiktok'] ?? '').toString().isNotEmpty)
+        {'label': 'TikTok', 'url': widget.settings!['tiktok'].toString()},
+      if ((widget.settings?['youtube'] ?? '').toString().isNotEmpty)
+        {'label': 'YouTube', 'url': widget.settings!['youtube'].toString()},
+    ];
+
+    return SingleChildScrollView(
+      physics: const BouncingScrollPhysics(),
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                isAr ? 'تواصل مباشر مع العيادة' : 'Direct Clinic Contact',
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: Colors.white),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: (isOpenNow ? Colors.greenAccent : Colors.amberAccent).withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  isOpenNow ? (isAr ? 'مفتوح الآن' : 'Open Now') : (isAr ? 'خارج الدوام' : 'After Hours'),
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                    color: isOpenNow ? Colors.greenAccent : Colors.amberAccent,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+
+          // Location Card
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: const Color(0xFF0A141A),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFF14D8FF).withOpacity(0.25)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.location_on_outlined, color: Color(0xFF14D8FF), size: 20),
+                        const SizedBox(width: 8),
+                        Text(
+                          isAr ? 'موقع العيادة - أربيل' : 'Clinic Location - Erbil',
+                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF14D8FF)),
+                        ),
+                      ],
+                    ),
+                    IconButton(
+                      onPressed: () => _copyToClipboard(address, isAr ? 'العنوان' : 'Address'),
+                      icon: const Icon(Icons.copy, size: 16, color: Colors.white60),
+                    ),
+                  ],
+                ),
+                Text(address, style: const TextStyle(fontSize: 12, color: Colors.white, height: 1.5)),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: () => launchExternalLink(mapUrl),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF14D8FF),
+                      foregroundColor: const Color(0xFF001F27),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    icon: const Icon(Icons.directions_outlined, size: 18),
+                    label: Text(
+                      isAr ? 'فتح الاتجاهات في خرائط Google' : 'Open in Google Maps',
+                      style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 12),
+          _buildContactTile(
+            icon: Icons.phone_outlined,
+            title: isAr ? 'اتصال هاتفي مباشر' : 'Call Clinic',
+            subtitle: phone,
+            color: const Color(0xFF14D8FF),
+            onTap: () => launchExternalLink('tel:${phone.replaceAll(RegExp(r'\s+'), '')}'),
+            trailingAction: IconButton(
+              icon: const Icon(Icons.copy, size: 16, color: Colors.white54),
+              onPressed: () => _copyToClipboard(phone, isAr ? 'رقم الهاتف' : 'Phone'),
+            ),
+          ),
+          const SizedBox(height: 10),
+          _buildContactTile(
+            icon: Icons.chat_bubble_outline,
+            title: isAr ? 'واتساب الاستشارات' : 'WhatsApp Consultation',
+            subtitle: '+$cleanWa',
+            color: Colors.greenAccent,
+            onTap: () => launchExternalLink('https://wa.me/$cleanWa?text=$waMsg'),
+          ),
+          const SizedBox(height: 10),
+          _buildContactTile(
+            icon: Icons.mail_outline,
+            title: isAr ? 'البريد الإلكتروني الرسمي' : 'Official Clinic Email',
+            subtitle: email,
+            color: const Color(0xFF14D8FF),
+            onTap: () => launchExternalLink('mailto:$email'),
+          ),
+
+          const SizedBox(height: 18),
+          // Direct Inquiry Form -> Saves directly to Firestore contact_messages
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.03),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.white12),
+            ),
+            child: _sentSuccess
+                ? Column(
+                    children: [
+                      const Icon(Icons.check_circle_outline, color: Colors.greenAccent, size: 44),
+                      const SizedBox(height: 10),
+                      Text(
+                        isAr ? 'تم إرسال استفسارك بنجاح!' : 'Inquiry Sent Successfully!',
+                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        isAr ? 'سيتواصل معك فريق العيادة قريباً.' : 'Our clinic team will contact you shortly.',
+                        style: const TextStyle(fontSize: 12, color: Colors.white60),
+                      ),
+                      const SizedBox(height: 14),
+                      OutlinedButton(
+                        onPressed: () => setState(() => _sentSuccess = false),
+                        child: Text(isAr ? 'إرسال رسالة أخرى' : 'Send Another Message'),
+                      ),
+                    ],
+                  )
+                : Form(
+                    key: _formKey,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          isAr ? 'أرسل استفساراً مباشراً للعيادة' : 'Send a Direct Inquiry',
+                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.white),
+                        ),
+                        const SizedBox(height: 12),
+                        if (_sendError != null) ...[
+                          Text(_sendError!, style: const TextStyle(fontSize: 11, color: Colors.redAccent)),
+                          const SizedBox(height: 8),
+                        ],
+                        TextFormField(
+                          controller: _nameController,
+                          decoration: InputDecoration(
+                            labelText: isAr ? 'الاسم الكامل *' : 'Full Name *',
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                          validator: (v) => v == null || v.trim().length < 2
+                              ? (isAr ? 'الاسم مطلوب' : 'Required')
+                              : null,
+                        ),
+                        const SizedBox(height: 10),
+                        TextFormField(
+                          controller: _phoneController,
+                          keyboardType: TextInputType.phone,
+                          decoration: InputDecoration(
+                            labelText: isAr ? 'رقم الهاتف *' : 'Phone Number *',
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                          validator: (v) => v == null || v.trim().length < 6
+                              ? (isAr ? 'رقم الهاتف مطلوب' : 'Required')
+                              : null,
+                        ),
+                        const SizedBox(height: 10),
+                        TextFormField(
+                          controller: _emailController,
+                          keyboardType: TextInputType.emailAddress,
+                          decoration: InputDecoration(
+                            labelText: isAr ? 'البريد الإلكتروني (اختياري)' : 'Email (Optional)',
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        TextFormField(
+                          controller: _subjectController,
+                          decoration: InputDecoration(
+                            labelText: isAr ? 'الموضوع (اختياري)' : 'Subject (Optional)',
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        TextFormField(
+                          controller: _messageController,
+                          maxLines: 3,
+                          decoration: InputDecoration(
+                            labelText: isAr ? 'تفاصيل الاستفسار *' : 'Message *',
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                          validator: (v) => v == null || v.trim().length < 5
+                              ? (isAr ? 'يرجى كتابة الرسالة' : 'Message is required')
+                              : null,
+                        ),
+                        const SizedBox(height: 14),
+                        ElevatedButton.icon(
+                          onPressed: _isSending ? null : _sendInquiry,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF14D8FF),
+                            foregroundColor: const Color(0xFF001F27),
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                          icon: const Icon(Icons.send, size: 16),
+                          label: Text(
+                            _isSending
+                                ? (isAr ? 'جاري الإرسال...' : 'Sending...')
+                                : (isAr ? 'إرسال الاستفسار' : 'Send Inquiry'),
+                            style: const TextStyle(fontWeight: FontWeight.w900),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+          ),
+
+          const SizedBox(height: 16),
+          // Working Hours
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.02),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.white12),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.schedule, color: Color(0xFF14D8FF), size: 17),
+                    const SizedBox(width: 8),
+                    Text(
+                      isAr ? 'ساعات العمل الرسمية' : 'Clinical Hours',
+                      style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                ...hoursLines.map((line) => Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Text(line, style: const TextStyle(fontSize: 12, color: Color(0xFFBBC9CE), height: 1.5)),
+                    )),
+              ],
+            ),
+          ),
+
+          if (socialLinks.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: socialLinks.map((ch) {
+                return ActionChip(
+                  backgroundColor: Colors.white.withOpacity(0.05),
+                  side: BorderSide(color: const Color(0xFF14D8FF).withOpacity(0.25)),
+                  avatar: const Icon(Icons.open_in_new, size: 14, color: Color(0xFF14D8FF)),
+                  label: Text(ch['label']!, style: const TextStyle(fontSize: 11, color: Colors.white)),
+                  onPressed: () => launchExternalLink(ch['url']!),
+                );
+              }).toList(),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildContactTile({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required Color color,
+    required VoidCallback onTap,
+    Widget? trailingAction,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Colors.white.withOpacity(0.03),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: Colors.white.withOpacity(0.08)),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, color: color, size: 22),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: const TextStyle(fontSize: 10, color: Color(0xFF859398))),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.white),
+                  ),
+                ],
+              ),
+            ),
+            if (trailingAction != null) trailingAction,
+            const Icon(Icons.arrow_forward_ios, size: 13, color: Colors.white30),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class ConfettiBurstOverlay extends StatefulWidget {
+  final VoidCallback? onComplete;
+
+  const ConfettiBurstOverlay({super.key, this.onComplete});
+
+  @override
+  State<ConfettiBurstOverlay> createState() => _ConfettiBurstOverlayState();
+}
+
+class _ConfettiBurstOverlayState extends State<ConfettiBurstOverlay> with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final List<_ConfettiPiece> _pieces;
+
+  @override
+  void initState() {
+    super.initState();
+    final rnd = Random();
+    const palette = [
+      Color(0xFF14D8FF),
+      Color(0xFF03D4ED),
+      Color(0xFF34D399),
+      Color(0xFFFEBA29),
+      Color(0xFFA855F7),
+      Colors.white,
+    ];
+
+    _pieces = List.generate(85, (i) {
+      final fromLeft = i.isEven;
+      return _ConfettiPiece(
+        startXFactor: fromLeft ? 0.25 + (rnd.nextDouble() - 0.5) * 0.25 : 0.75 + (rnd.nextDouble() - 0.5) * 0.25,
+        startYFactor: 0.16 + (rnd.nextDouble() - 0.5) * 0.08,
+        vx: (fromLeft ? 1 : -1) * (40 + rnd.nextDouble() * 140) + (rnd.nextDouble() - 0.5) * 140,
+        vy: -140 - rnd.nextDouble() * 180,
+        size: 6 + rnd.nextDouble() * 6,
+        rotationSpeed: (rnd.nextDouble() - 0.5) * 10,
+        color: palette[i % palette.length],
+        isCircle: i % 5 == 0,
+      );
+    });
+
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 3000),
+    )
+      ..addStatusListener((status) {
+        if (status == AnimationStatus.completed) {
+          widget.onComplete?.();
+        }
+      })
+      ..forward();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        return CustomPaint(
+          painter: _ConfettiPainter(pieces: _pieces, progress: _controller.value),
+          size: Size.infinite,
+        );
+      },
+    );
+  }
+}
+
+class _ConfettiPiece {
+  final double startXFactor;
+  final double startYFactor;
+  final double vx;
+  final double vy;
+  final double size;
+  final double rotationSpeed;
+  final Color color;
+  final bool isCircle;
+
+  const _ConfettiPiece({
+    required this.startXFactor,
+    required this.startYFactor,
+    required this.vx,
+    required this.vy,
+    required this.size,
+    required this.rotationSpeed,
+    required this.color,
+    required this.isCircle,
+  });
+}
+
+class _ConfettiPainter extends CustomPainter {
+  final List<_ConfettiPiece> pieces;
+  final double progress;
+
+  const _ConfettiPainter({required this.pieces, required this.progress});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final t = progress * 3.0;
+    const gravity = 420.0;
+    final opacity = progress > 0.7 ? (1.0 - (progress - 0.7) / 0.3).clamp(0.0, 1.0) : 1.0;
+
+    for (final p in pieces) {
+      final x = size.width * p.startXFactor + p.vx * t;
+      final y = size.height * p.startYFactor + p.vy * t + 0.5 * gravity * t * t;
+      final paint = Paint()..color = p.color.withOpacity(opacity);
+
+      canvas.save();
+      canvas.translate(x, y);
+      canvas.rotate(p.rotationSpeed * t);
+      if (p.isCircle) {
+        canvas.drawCircle(Offset.zero, p.size * 0.45, paint);
+      } else {
+        canvas.drawRect(
+          Rect.fromCenter(center: Offset.zero, width: p.size, height: p.size * 0.6),
+          paint,
+        );
+      }
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ConfettiPainter oldDelegate) => oldDelegate.progress != progress;
+}
+

@@ -7,7 +7,14 @@ import Gallery from './components/Gallery';
 import Contact from './components/Contact';
 import Booking from './components/Booking';
 import ServiceDetails from './components/ServiceDetails';
-import { getSettings, getDoctors, getServices, getGallery, isSupabaseConfigured } from './supabaseClient';
+import PWAInstallButton from './components/PWAInstallButton';
+import {
+  testFirebaseConnection,
+  getSettings,
+  getDoctors,
+  getServices,
+  getGallery,
+} from './firebaseClient';
 import {
   Menu,
   X,
@@ -34,12 +41,13 @@ export default function App() {
   const [locale, setLocale] = useState<'ar' | 'en'>('ar');
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
-  // Supabase states
+  // Firebase live states (no local data)
   const [settings, setSettings] = useState<any>(null);
   const [doctors, setDoctors] = useState<any[]>([]);
   const [servicesList, setServicesList] = useState<any[]>([]);
   const [galleryList, setGalleryList] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [connectionError, setConnectionError] = useState<string | null>(null);
 
   const [selectedServiceId, setSelectedServiceId] = useState<string | null>(null);
   const [preselectedBookingServiceId, setPreselectedBookingServiceId] = useState<string | null>(null);
@@ -56,25 +64,33 @@ export default function App() {
 
   const isAr = locale === 'ar';
 
-  useEffect(() => {
-    async function loadAllClinicData() {
-      try {
-        const [settingsData, doctorsData, servicesData, galleryData] = await Promise.all([
-          getSettings(),
-          getDoctors(),
-          getServices(),
-          getGallery()
-        ]);
-        setSettings(settingsData);
-        setDoctors(doctorsData);
-        setServicesList(servicesData);
-        setGalleryList(galleryData);
-      } catch (err) {
-        console.error('Supabase clinic loading error:', err);
-      } finally {
-        setIsLoading(false);
+  const loadAllClinicData = async () => {
+    setIsLoading(true);
+    setConnectionError(null);
+    try {
+      const isOnline = await testFirebaseConnection();
+      if (!isOnline) {
+        throw new Error('Unable to reach Firebase Firestore server.');
       }
+      const [settingsData, doctorsData, servicesData, galleryData] = await Promise.all([
+        getSettings(),
+        getDoctors(),
+        getServices(),
+        getGallery(),
+      ]);
+      setSettings(settingsData);
+      setDoctors(doctorsData);
+      setServicesList(servicesData);
+      setGalleryList(galleryData);
+    } catch (err: any) {
+      console.error('Firebase clinic loading error:', err);
+      setConnectionError(err?.message || 'Firebase connection failed');
+    } finally {
+      setIsLoading(false);
     }
+  };
+
+  useEffect(() => {
     loadAllClinicData();
   }, []);
 
@@ -146,21 +162,21 @@ export default function App() {
       <div className="flex flex-col h-screen bg-[#000a12] text-[#dde4e6] font-sans items-center justify-center space-y-4">
         <div className="relative">
           <div className="w-16 h-16 rounded-full border-4 border-[#14d8ff]/20 border-t-[#14d8ff] animate-spin"></div>
-          <div className="absolute inset-0 bg-[#14d8ff]/10 rounded-full blur-md animate-pulse"></div>
+          <div className="absolute inset-0 bg-[#14d8ff]/10 rounded-full blur-md"></div>
         </div>
         <div className="text-center">
           <p className="text-xs text-accent font-bold tracking-widest uppercase">
-            {isAr ? 'جاري تحميل البيانات الرقمية...' : 'Loading Clinical Telemetry...'}
+            {isAr ? 'جاري الاتصال بقاعدة بيانات Firebase...' : 'Connecting to Firebase Cloud...'}
           </p>
-          <p className="text-[10px] text-[#859398] mt-1 uppercase font-semibold">
-            {isAr ? 'الاتصال بخوادم العيادة الفاخرة' : 'Connecting to Premium Database'}
+          <p className="text-[10px] text-[#859398] mt-1 font-semibold">
+            {isAr ? 'تحميل بيانات العيادة مباشرة' : 'Syncing live clinic records'}
           </p>
         </div>
       </div>
     );
   }
 
-  if (!settings || doctors.length === 0) {
+  if (connectionError || !settings || doctors.length === 0) {
     return (
       <div className="flex flex-col h-screen bg-[#000a12] text-[#dde4e6] font-sans items-center justify-center p-6 text-center space-y-6" dir={isAr ? 'rtl' : 'ltr'}>
         <div className="p-4 rounded-full bg-red-500/10 border border-red-500/20 text-red-400">
@@ -168,16 +184,16 @@ export default function App() {
         </div>
         <div className="space-y-2 max-w-md">
           <h2 className="text-xl font-bold text-white">
-            {isAr ? 'خطأ في الاتصال بقاعدة البيانات' : 'Supabase Connection Error'}
+            {isAr ? 'خطأ في الاتصال بقاعدة بيانات Firebase' : 'Firebase Connection Error'}
           </h2>
           <p className="text-xs text-[#859398] leading-relaxed">
             {isAr 
-              ? 'لم يتم العثور على بيانات العيادة في قاعدة بيانات Supabase. يرجى التأكد من ربط المشروع وإدخال السجلات المطلوبة في جداول (settings, doctors, services, gallery).'
-              : 'Could not retrieve clinic details from Supabase. Please ensure your Supabase integration is configured and the database tables (settings, doctors, services, gallery) are fully populated.'}
+              ? 'تعذر جلب بيانات العيادة مباشرة من Firebase Firestore. يرجى التحقق من اتصال الإنترنت وصلاحيات القراءة في Firestore.'
+              : 'Could not retrieve live clinic details from Firebase Firestore. Please check your internet connection and Firestore rules.'}
           </p>
         </div>
         <button 
-          onClick={() => window.location.reload()}
+          onClick={loadAllClinicData}
           className="px-6 py-2.5 rounded-full bg-gradient-to-r from-[#03d4ed] to-[#14d8ff] text-black font-extrabold text-xs shadow-[0_0_15px_rgba(20,216,255,0.3)] hover:brightness-110 active:scale-95 transition-all cursor-pointer"
         >
           {isAr ? 'إعادة المحاولة' : 'Retry Connection'}
@@ -486,18 +502,18 @@ export default function App() {
                   </span>
                   
                   <a 
-                    href={`tel:${settings?.phone || '+97145551234'}`}
+                    href={`tel:${(settings?.phone || '+9647501234567').replace(/\s+/g, '')}`}
                     className="flex items-center gap-3 p-3 rounded-xl bg-white/5 border border-white/5 hover:border-accent/30 transition-all cursor-pointer"
                   >
                     <Phone size={16} className="text-accent" />
                     <div>
                       <p className="text-[10px] text-[#859398] leading-none mb-0.5">{isAr ? 'رقم العيادة' : 'Clinic Telephone'}</p>
-                      <p className="text-xs font-bold text-[#dde4e6]" dir="ltr">{settings?.phone || '+964 66 123 4567'}</p>
+                      <p className="text-xs font-bold text-[#dde4e6]" dir="ltr">{settings?.phone || '+964 750 123 4567'}</p>
                     </div>
                   </a>
 
                   <a 
-                    href={`https://wa.me/${(settings?.whatsapp || '964661234567').replace(/[^\d]/g, '')}`}
+                    href={`https://wa.me/${(settings?.whatsapp || '9647501234567').replace(/[^\d]/g, '')}`}
                     target="_blank"
                     rel="noreferrer"
                     className="flex items-center gap-3 p-3 rounded-xl bg-white/5 border border-white/5 hover:border-green-500/30 transition-all cursor-pointer"
@@ -505,7 +521,7 @@ export default function App() {
                     <MessageSquare size={16} className="text-green-400" />
                     <div>
                       <p className="text-[10px] text-[#859398] leading-none mb-0.5">{isAr ? 'الواتساب الطبي' : 'Clinical WhatsApp'}</p>
-                      <p className="text-xs font-bold text-[#dde4e6]" dir="ltr">{settings?.whatsapp || '+964 66 123 4567'}</p>
+                      <p className="text-xs font-bold text-[#dde4e6]" dir="ltr">{settings?.whatsapp || '+964 750 123 4567'}</p>
                     </div>
                   </a>
 
@@ -521,9 +537,11 @@ export default function App() {
                     <MapPin size={16} className="text-accent" />
                     <div>
                       <p className="text-[10px] text-[#859398] leading-none mb-0.5">{isAr ? 'عنوان العيادة' : 'Our Address'}</p>
-                      <p className="text-xs font-bold text-[#dde4e6]">{isAr ? (settings?.address_ar || 'جميرا، دبي') : (settings?.address_en || 'Jumeirah, Dubai')}</p>
+                      <p className="text-xs font-bold text-[#dde4e6]">{isAr ? (settings?.address_ar || 'أربيل، إقليم كردستان، العراق') : (settings?.address_en || 'Erbil, Kurdistan Region, Iraq')}</p>
                     </div>
                   </a>
+
+                  <PWAInstallButton locale={locale} variant="card" />
                 </div>
 
                 {/* Hours summary */}
@@ -534,14 +552,14 @@ export default function App() {
                   </div>
                   <div className="text-[10px] space-y-1 text-[#859398]">
                     {(isAr 
-                      ? (settings?.working_hours_ar ? settings.working_hours_ar.split('|') : ['الأحد - الخميس: 09:00 - 20:00', 'الجمعة: 10:00 - 18:00', 'السبت: مغلق'])
-                      : (settings?.working_hours_en ? settings.working_hours_en.split('|') : ['Sun - Thu: 09:00 - 20:00', 'Friday: 10:00 - 18:00', 'Saturday: Closed'])
-                    ).map((line: string, index: number) => {
+                      ? (settings?.working_hours_ar ? String(settings.working_hours_ar).split(/\r?\n|\|/) : ['السبت - الخميس: ٩:٠٠ صباحاً - ٨:٠٠ مساءً', 'الجمعة: ٢:٠٠ مساءً - ٨:٠٠ مساءً'])
+                      : (settings?.working_hours_en ? String(settings.working_hours_en).split(/\r?\n|\|/) : ['Sat - Thu: 9:00 AM - 8:00 PM', 'Friday: 2:00 PM - 8:00 PM'])
+                    ).filter((line: string) => line.trim().length > 0).map((line: string, index: number) => {
                       const parts = line.split(':');
                       const title = parts[0] || '';
                       const time = parts.slice(1).join(':') || '';
                       return (
-                        <div key={index} className="flex justify-between">
+                        <div key={index} className="flex justify-between gap-2">
                           <span>{title}:</span>
                           <span className={`font-semibold ${time.includes('مغلق') || time.toLowerCase().includes('closed') ? 'text-accent' : 'text-[#dde4e6]'}`}>
                             {time}

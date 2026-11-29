@@ -5,6 +5,7 @@ on:
     branches: [ main, master ]
   pull_request:
     branches: [ main, master ]
+  workflow_dispatch:
 
 jobs:
   build:
@@ -23,39 +24,80 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.19.x'
+          flutter-version: '3.24.x'
           channel: 'stable'
           cache: true
 
       - name: Create Flutter App Shell
         run: |
-          flutter create --org com.example.dentalclinic --project-name mustafa_alrifaie flutter_project
+          flutter create --org com.mustafaalrifaie.dentalclinic --project-name dr_mudtafa_alrifaie flutter_project
 
-      - name: Copy Custom Flutter Code
+      - name: Copy Custom Flutter Code & Assets
         run: |
           cp pubspec.yaml flutter_project/pubspec.yaml
           cp flutter_main.dart flutter_project/lib/main.dart
           mkdir -p flutter_project/src/assets/images
           cp -r src/assets/images/* flutter_project/src/assets/images/ || true
 
-      - name: Configure Android Internet Permissions
+      - name: Configure Android Manifest Permissions & Queries
         run: |
-          python3 -c "
-          import os
+          python3 - << 'EOF'
+          import os, re
           path = 'flutter_project/android/app/src/main/AndroidManifest.xml'
-          if os.path.exists(path):
-              with open(path, 'r') as f:
-                  text = f.read()
-              if 'android.permission.INTERNET' not in text:
-                  text = text.replace('<application', '    <uses-permission android:name=\"android.permission.INTERNET\" />\n    <application')
-                  with open(path, 'w') as f:
-                      f.write(text)
-                  print('Internet permission successfully injected into AndroidManifest.xml')
+          if not os.path.exists(path):
+              raise FileNotFoundError(path)
+          with open(path, 'r', encoding='utf-8') as f:
+              text = f.read()
+
+          text = re.sub(r'android:label="[^"]*"', 'android:label="Dr. Mustafa Al-Rifaie"', text, count=1)
+
+          if 'android.permission.INTERNET' not in text:
+              text = text.replace('<application', '    <uses-permission android:name="android.permission.INTERNET" />\n    <application', 1)
+
+          intents_xml = """        <intent>
+                      <action android:name="android.intent.action.DIAL" />
+                      <data android:scheme="tel" />
+                  </intent>
+                  <intent>
+                      <action android:name="android.intent.action.VIEW" />
+                      <data android:scheme="https" />
+                  </intent>
+                  <intent>
+                      <action android:name="android.intent.action.SENDTO" />
+                      <data android:scheme="mailto" />
+                  </intent>"""
+
+          if 'android:scheme="tel"' not in text:
+              if '</queries>' in text:
+                  text = text.replace('</queries>', intents_xml + '\n    </queries>', 1)
               else:
-                  print('Internet permission already present')
-          else:
-              print('ERROR: AndroidManifest.xml not found at', path)
-          "
+                  text = text.replace('</manifest>', '    <queries>\n' + intents_xml + '\n    </queries>\n</manifest>', 1)
+
+          with open(path, 'w', encoding='utf-8') as f:
+              f.write(text)
+          print('AndroidManifest.xml configured successfully')
+          EOF
+
+      - name: Configure Android Gradle minSdk & targetSdk for Firebase & Play Store
+        run: |
+          python3 - << 'EOF'
+          import os, re
+          for gradle_path in ['flutter_project/android/app/build.gradle', 'flutter_project/android/app/build.gradle.kts']:
+              if os.path.exists(gradle_path):
+                  with open(gradle_path, 'r', encoding='utf-8') as f:
+                      content = f.read()
+                  content = re.sub(r'minSdkVersion\s+flutter\.minSdkVersion', 'minSdkVersion 21', content)
+                  content = re.sub(r'minSdk\s*=\s*flutter\.minSdkVersion', 'minSdk = 21', content)
+                  content = re.sub(r'minSdkVersion\s+1[0-9]', 'minSdkVersion 21', content)
+                  content = re.sub(r'minSdk\s*=\s*1[0-9]', 'minSdk = 21', content)
+                  content = re.sub(r'targetSdkVersion\s+flutter\.targetSdkVersion', 'targetSdkVersion 34', content)
+                  content = re.sub(r'targetSdk\s*=\s*flutter\.targetSdkVersion', 'targetSdk = 34', content)
+                  content = re.sub(r'compileSdkVersion\s+flutter\.compileSdkVersion', 'compileSdkVersion 34', content)
+                  content = re.sub(r'compileSdk\s*=\s*flutter\.compileSdkVersion', 'compileSdk = 34', content)
+                  with open(gradle_path, 'w', encoding='utf-8') as f:
+                      f.write(content)
+                  print('Updated', gradle_path)
+          EOF
 
       - name: Get Dependencies
         working-directory: flutter_project
@@ -63,7 +105,15 @@ jobs:
 
       - name: Generate App Launcher Icons
         working-directory: flutter_project
-        run: dart run flutter_launcher_icons
+        run: |
+          dart run flutter_launcher_icons
+          test -f android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+          test -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+          echo "Verified adaptive & legacy launcher icons generated successfully"
+
+      - name: Analyze Dart Code for Zero Errors
+        working-directory: flutter_project
+        run: flutter analyze --no-fatal-infos
 
       - name: Build Optimized Release APKs
         working-directory: flutter_project

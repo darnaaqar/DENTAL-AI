@@ -71,7 +71,7 @@ export default function ServiceDetails({
   // Parse benefits list from database text
   const benefitsText = isAr ? (service.benefits_ar || '') : (service.benefits_en || '');
   const benefitsList = benefitsText
-    ? benefitsText.split('،').map((b: string) => b.trim()).filter(Boolean)
+    ? String(benefitsText).split(/[|،]/).map((b: string) => b.trim()).filter(Boolean)
     : [];
 
   return (
