@@ -38,6 +38,26 @@ jobs:
           cp flutter_main.dart flutter_project/lib/main.dart
           mkdir -p flutter_project/src/assets/images
           cp -r src/assets/images/* flutter_project/src/assets/images/ || true
+          python3 - << 'EOF'
+          with open('flutter_project/test/widget_test.dart', 'w', encoding='utf-8') as f:
+              f.write("""import 'package:flutter/material.dart';
+          import 'package:flutter_test/flutter_test.dart';
+          import 'package:dr_mudtafa_alrifaie/main.dart';
+
+          void main() {
+            testWidgets('ConfettiBurstOverlay renders smoke test', (WidgetTester tester) async {
+              await tester.pumpWidget(
+                const MaterialApp(
+                  home: Scaffold(
+                    body: ConfettiBurstOverlay(),
+                  ),
+                ),
+              );
+              expect(find.byType(ConfettiBurstOverlay), findsOneWidget);
+            });
+          }
+          """)
+          EOF
 
       - name: Configure Android Manifest Permissions & Queries
         run: |

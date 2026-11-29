@@ -3306,7 +3306,7 @@ class _ConfettiBurstOverlayState extends State<ConfettiBurstOverlay> with Single
     )
       ..addStatusListener((status) {
         if (status == AnimationStatus.completed) {
-          widget.onComplete?.();
+          widget.onComplete?.call();
         }
       })
       ..forward();
