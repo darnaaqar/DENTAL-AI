@@ -878,8 +878,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
 
   @override
   Widget build(BuildContext context) {
-    final nameAr = (widget.doctor?['full_name_ar'] ?? widget.settings?['clinic_name_ar'] ?? 'د. مصطفى الرفاعي').toString();
-    final nameEn = (widget.doctor?['full_name_en'] ?? widget.settings?['clinic_name_en'] ?? 'Dr. Mustafa Al-Rifaie').toString();
     final phone = (widget.settings?['phone'] ?? '+964 750 123 4567').toString();
     final cleanTel = phone.replaceAll(RegExp(r'\s+'), '');
     final screenHeight = MediaQuery.of(context).size.height;
@@ -3438,7 +3436,7 @@ class _ContactScreenState extends State<ContactScreen> {
 class ClinicMapScreen extends StatefulWidget {
   final String locale;
   final Map<String, dynamic>? settings;
-  final Function(String, {String? serviceId}) onNavigate;
+  final void Function(String tab, [String? serviceId]) onNavigate;
 
   const ClinicMapScreen({
     super.key,
