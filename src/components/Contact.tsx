@@ -388,11 +388,13 @@ export default function Contact({ locale, settings }: ContactProps) {
                   </span>
                   <input
                     type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
                     required
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="750 123 4567"
-                    className="w-full min-h-[46px] bg-transparent px-3 text-xs text-white placeholder:text-[#859398]/60 focus:outline-none"
+                    className="flex-1 min-w-0 min-h-[46px] bg-transparent px-3 text-sm sm:text-xs text-white placeholder:text-[#859398]/60 focus:outline-none"
                     dir="ltr"
                   />
                 </div>

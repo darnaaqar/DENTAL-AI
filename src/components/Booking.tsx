@@ -26,6 +26,7 @@ import {
   getOrCreateDeviceId,
   subscribeToAppointment,
   validateAndNormalizeIraqPhone,
+  toAsciiDigits,
 } from '../firebaseClient';
 import doctorImage from '../assets/images/doctor_mustafa_uploaded.png';
 
@@ -178,11 +179,14 @@ export default function Booking({ locale, doctor, services, preselectedServiceId
   const upcomingDays = buildUpcomingDays(21);
 
   const timeSlots = [
-    { value: '09:30 AM', label_ar: '٠٩:٣٠ صباحاً', label_en: '09:30 AM' },
-    { value: '11:00 AM', label_ar: '١١:٠٠ صباحاً', label_en: '11:00 AM' },
-    { value: '02:30 PM', label_ar: '٠٢:٣٠ مساءً', label_en: '02:30 PM' },
-    { value: '04:30 PM', label_ar: '٠٤:٣٠ مساءً', label_en: '04:30 PM' },
+    { value: '01:00 PM', label_ar: '٠١:٠٠ مساءً', label_en: '01:00 PM' },
+    { value: '02:00 PM', label_ar: '٠٢:٠٠ مساءً', label_en: '02:00 PM' },
+    { value: '03:00 PM', label_ar: '٠٣:٠٠ مساءً', label_en: '03:00 PM' },
+    { value: '04:00 PM', label_ar: '٠٤:٠٠ مساءً', label_en: '04:00 PM' },
     { value: '06:00 PM', label_ar: '٠٦:٠٠ مساءً', label_en: '06:00 PM' },
+    { value: '07:00 PM', label_ar: '٠٧:٠٠ مساءً', label_en: '07:00 PM' },
+    { value: '08:00 PM', label_ar: '٠٨:٠٠ مساءً', label_en: '08:00 PM' },
+    { value: '09:00 PM', label_ar: '٠٩:٠٠ مساءً', label_en: '09:00 PM' },
   ];
 
   // Live Firebase state only (no localStorage booking persistence)
@@ -192,7 +196,7 @@ export default function Booking({ locale, doctor, services, preselectedServiceId
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
 
   const [selectedDateIso, setSelectedDateIso] = useState(upcomingDays[1]?.iso || upcomingDays[0].iso);
-  const [selectedSlot, setSelectedSlot] = useState('11:00 AM');
+  const [selectedSlot, setSelectedSlot] = useState('01:00 PM');
   const [selectedServiceId, setSelectedServiceId] = useState(preselectedServiceId || services[0]?.id || '');
   const [bookedSlots, setBookedSlots] = useState<string[]>([]);
   const [isCheckingSlots, setIsCheckingSlots] = useState(false);
@@ -234,7 +238,7 @@ export default function Booking({ locale, doctor, services, preselectedServiceId
         if (!cancelled && found) {
           setActiveBooking(found);
           setSelectedDateIso(found.appointment_date || upcomingDays[1].iso);
-          setSelectedSlot(found.appointment_time || '11:00 AM');
+          setSelectedSlot(found.appointment_time || '01:00 PM');
           setSelectedServiceId(found.service_id || services[0]?.id || '');
           setNotes(found.notes || '');
         }
@@ -350,7 +354,7 @@ export default function Booking({ locale, doctor, services, preselectedServiceId
       if (found) {
         setActiveBooking(found);
         setSelectedDateIso(found.appointment_date || upcomingDays[1].iso);
-        setSelectedSlot(found.appointment_time || '11:00 AM');
+        setSelectedSlot(found.appointment_time || '01:00 PM');
         setSelectedServiceId(found.service_id || services[0]?.id || '');
         setNotes(found.notes || '');
         setLookupPhone('');
@@ -879,7 +883,7 @@ export default function Booking({ locale, doctor, services, preselectedServiceId
               </span>
             )}
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             {timeSlots.map((slot) => {
               const isTaken = bookedSlots.includes(slot.value);
               const isSelected = slot.value === selectedSlot && !isTaken;
@@ -968,17 +972,24 @@ export default function Booking({ locale, doctor, services, preselectedServiceId
         <p className="text-xs font-bold text-[#bbc9ce]">
           {isAr ? 'هل لديك حجز سابق؟ ابحث برقم هاتفك لإدارته' : 'Already booked? Look up your appointment by phone'}
         </p>
-        <div className="flex gap-2">
-          <div className="flex-1 flex items-center bg-[#0e161a] border border-white/10 rounded-xl focus-within:border-accent overflow-hidden" dir="ltr">
+        <div className="flex flex-col sm:flex-row gap-2">
+          <div className="flex-1 min-w-0 flex items-center bg-[#0e161a] border border-white/10 rounded-xl focus-within:border-accent overflow-hidden" dir="ltr">
             <span className="px-2.5 py-2 text-[11px] font-bold text-[#14d8ff] bg-[#14d8ff]/10 border-r border-white/10 shrink-0 select-none">
               🇮🇶 +964
             </span>
             <input
               type="tel"
+              inputMode="tel"
+              autoComplete="tel"
               value={lookupPhone}
-              onChange={(e) => setLookupPhone(e.target.value)}
+              onChange={(e) => {
+                let val = toAsciiDigits(e.target.value);
+                val = val.replace(/^\+964/, '').replace(/^00964/, '').replace(/^964/, '');
+                if (val.startsWith('0')) val = val.slice(1);
+                setLookupPhone(val);
+              }}
               placeholder="750 123 4567"
-              className="w-full min-h-[44px] bg-transparent px-3 text-xs text-white placeholder:text-[#859398]/50 focus:outline-none"
+              className="flex-1 min-w-0 min-h-[44px] bg-transparent px-3 text-sm sm:text-xs text-white placeholder:text-[#859398]/50 focus:outline-none"
               dir="ltr"
             />
           </div>
@@ -1099,7 +1110,7 @@ export default function Booking({ locale, doctor, services, preselectedServiceId
             </span>
           )}
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
           {timeSlots.map((slot) => {
             const isTaken = bookedSlots.includes(slot.value);
             const isSelected = slot.value === selectedSlot && !isTaken;
@@ -1155,11 +1166,18 @@ export default function Booking({ locale, doctor, services, preselectedServiceId
               </span>
               <input
                 type="tel"
+                inputMode="tel"
+                autoComplete="tel"
                 required
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
+                onChange={(e) => {
+                  let val = toAsciiDigits(e.target.value);
+                  val = val.replace(/^\+964/, '').replace(/^00964/, '').replace(/^964/, '');
+                  if (val.startsWith('0')) val = val.slice(1);
+                  setPhone(val);
+                }}
                 placeholder="750 123 4567 *"
-                className="w-full min-h-[48px] bg-transparent px-3.5 text-xs text-white placeholder:text-[#859398]/50 focus:outline-none"
+                className="flex-1 min-w-0 min-h-[48px] bg-transparent px-3.5 text-sm sm:text-xs text-white placeholder:text-[#859398]/50 focus:outline-none"
                 dir="ltr"
               />
               <Phone className="mx-3 text-[#859398]/50 shrink-0" size={16} />

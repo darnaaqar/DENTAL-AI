@@ -453,15 +453,15 @@ export default function App() {
               animate={{x: 0}}
               exit={{x: isAr ? '100%' : '-100%'}}
               transition={{type: 'spring', damping: 25, stiffness: 220}}
-              className={`fixed top-0 bottom-0 w-80 bg-[#0b0f11] z-50 p-6 flex flex-col justify-between shadow-[0_0_40px_rgba(0,0,0,0.85)] overflow-y-auto no-scrollbar ${
+              className={`fixed top-0 bottom-0 w-80 bg-[#0b0f11] z-50 p-4 sm:p-5 flex flex-col justify-between shadow-[0_0_40px_rgba(0,0,0,0.85)] overflow-y-auto no-scrollbar ${
                 isAr ? 'right-0 border-l border-white/5' : 'left-0 border-r border-white/5'
               }`}
             >
               {/* Top Section */}
-              <div className="space-y-6">
+              <div className="space-y-3">
                 
                 {/* Header within drawer */}
-                <div className="flex justify-between items-center pb-4 border-b border-white/5">
+                <div className="flex justify-between items-center pb-3 border-b border-white/5">
                   <div className="flex items-center gap-3">
                     <div className="w-10 h-10 rounded-full border border-accent/40 overflow-hidden">
                       <img 
@@ -489,47 +489,30 @@ export default function App() {
                   </button>
                 </div>
 
-                {/* About Quick Intro */}
-                <div className="space-y-2">
-                  <span className="text-[9px] font-bold text-accent uppercase tracking-widest block">
-                    {isAr ? 'فلسفة العيادة الذكية' : 'Smart clinical philosophy'}
-                  </span>
-                  <p className="text-xs text-[#859398] leading-relaxed text-justify line-clamp-4">
-                    {isAr 
-                      ? (doctors[0]?.about_ar || 'عيادة تجميل وزراعة الأسنان المتخصصة والمجهزة بأرقى تقنيات المسح الضوئي الرقمية والنمذجة لتصميم الابتسامة الأنسب لملامحك وبدون أي ألم.')
-                      : (doctors[0]?.about_en || 'Specialized dental care clinic outfitted with digital imaging & modeling systems to craft your perfect smile, pain-free.')}
-                  </p>
-                </div>
-
-                {/* Navigation Links connected to other screens */}
-                <div className="space-y-2.5 py-1">
-                  <span className="text-[9px] font-bold text-accent uppercase tracking-wider block">
-                    {isAr ? 'تصفح عيادتنا' : 'Clinical Navigation'}
-                  </span>
-                  <div className="grid grid-cols-1 gap-2">
-                    {menuItems.map((item) => {
-                      const Icon = item.icon;
-                      const isActive = activeTab === item.id;
-                      return (
-                        <button
-                          key={item.id}
-                          onClick={() => {
-                            handleNavigate(item.id);
-                            setIsDrawerOpen(false);
-                          }}
-                          className={`flex items-center gap-3 px-4 py-3 rounded-xl border text-xs font-bold transition-all duration-300 cursor-pointer ${
-                            isActive
-                              ? 'bg-gradient-to-r from-[#03d4ed]/20 to-[#14d8ff]/10 border-[#14d8ff]/30 text-[#14d8ff] shadow-[0_0_15px_rgba(20,216,255,0.1)]'
-                              : 'bg-white/5 border-white/5 text-[#dde4e6] hover:bg-white/10 hover:border-white/10'
-                          }`}
-                        >
-                          <Icon size={16} className={isActive ? 'text-[#14d8ff]' : 'text-[#859398]'} />
-                          <span className="flex-1 text-start">{item.label}</span>
-                          {isAr ? <ChevronLeft size={14} className="opacity-50" /> : <ChevronRight size={14} className="opacity-50" />}
-                        </button>
-                      );
-                    })}
-                  </div>
+                {/* Navigation Links connected to other screens - pulled to top with no scroll */}
+                <div className="grid grid-cols-1 gap-1.5 pt-1">
+                  {menuItems.map((item) => {
+                    const Icon = item.icon;
+                    const isActive = activeTab === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        onClick={() => {
+                          handleNavigate(item.id);
+                          setIsDrawerOpen(false);
+                        }}
+                        className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl border text-xs font-bold transition-all duration-300 cursor-pointer ${
+                          isActive
+                            ? 'bg-gradient-to-r from-[#03d4ed]/20 to-[#14d8ff]/10 border-[#14d8ff]/30 text-[#14d8ff] shadow-[0_0_15px_rgba(20,216,255,0.1)]'
+                            : 'bg-white/5 border-white/5 text-[#dde4e6] hover:bg-white/10 hover:border-white/10'
+                        }`}
+                      >
+                        <Icon size={16} className={isActive ? 'text-[#14d8ff]' : 'text-[#859398]'} />
+                        <span className="flex-1 text-start">{item.label}</span>
+                        {isAr ? <ChevronLeft size={14} className="opacity-50" /> : <ChevronRight size={14} className="opacity-50" />}
+                      </button>
+                    );
+                  })}
                 </div>
 
                 {/* Quick Interactive Actions */}

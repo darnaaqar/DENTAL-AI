@@ -663,22 +663,7 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: 20),
-              Text(
-                _tr('philosophy_title').toUpperCase(),
-                style: const TextStyle(fontSize: 10, color: Color(0xFF14D8FF), fontWeight: FontWeight.bold, letterSpacing: 1),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                _tr('philosophy_text'),
-                style: const TextStyle(fontSize: 11, color: Color(0xFF859398), height: 1.5),
-              ),
-              const SizedBox(height: 20),
-              Text(
-                isAr ? 'تصفح عيادتنا' : 'CLINICAL NAVIGATION',
-                style: const TextStyle(fontSize: 10, color: Color(0xFF859398), fontWeight: FontWeight.bold, letterSpacing: 1),
-              ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               Expanded(
                 child: ListView(
                   children: [
@@ -726,8 +711,8 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
         _onNavigate(tab);
       },
       child: Container(
-        margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        margin: const EdgeInsets.only(bottom: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
@@ -1786,16 +1771,19 @@ class _BookingScreenState extends State<BookingScreen> {
   final TextEditingController _notesController = TextEditingController();
 
   static const List<String> _timeSlots = [
-    '09:30 AM',
-    '11:00 AM',
-    '02:30 PM',
-    '04:30 PM',
+    '01:00 PM',
+    '02:00 PM',
+    '03:00 PM',
+    '04:00 PM',
     '06:00 PM',
+    '07:00 PM',
+    '08:00 PM',
+    '09:00 PM',
   ];
 
   String? _selectedServiceId;
   late DateTime _selectedDate;
-  String _selectedTime = '11:00 AM';
+  String _selectedTime = '01:00 PM';
 
   bool _isLoading = false;
   bool _isCheckingSlots = false;
@@ -2621,21 +2609,75 @@ class _BookingScreenState extends State<BookingScreen> {
             ),
             const SizedBox(height: 12),
 
-            TextFormField(
-              controller: _phoneController,
-              keyboardType: TextInputType.phone,
-              decoration: InputDecoration(
-                labelText: isAr ? 'رقم الهاتف العراقي (+964) *' : 'Iraq Phone Number (+964) *',
-                hintText: '+964 750 123 4567',
-                helperText: isAr ? 'أرقام العراق فقط (+964) · بدون رمز OTP' : 'Iraq numbers only (+964) · No OTP needed',
-                prefixIcon: const Icon(Icons.phone_outlined, color: Color(0xFF14D8FF)),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-              ),
-              validator: (val) {
-                final check = validateAndNormalizeIraqPhone(val ?? '');
-                if (!check.valid) return isAr ? check.errorAr : check.errorEn;
-                return null;
-              },
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0E161A),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.white12),
+                  ),
+                  child: Row(
+                    textDirection: TextDirection.ltr,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF14D8FF).withOpacity(0.12),
+                          borderRadius: const BorderRadius.only(
+                            topLeft: Radius.circular(11),
+                            bottomLeft: Radius.circular(11),
+                          ),
+                          border: Border(
+                            right: BorderSide(color: Colors.white.withOpacity(0.12)),
+                          ),
+                        ),
+                        child: const Text(
+                          '🇮🇶 +964',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF14D8FF),
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: TextFormField(
+                          controller: _phoneController,
+                          keyboardType: TextInputType.phone,
+                          style: const TextStyle(fontSize: 13, color: Colors.white),
+                          decoration: InputDecoration(
+                            hintText: '750 123 4567 *',
+                            hintStyle: TextStyle(fontSize: 12, color: Colors.white.withOpacity(0.35)),
+                            border: InputBorder.none,
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+                          ),
+                          validator: (val) {
+                            final check = validateAndNormalizeIraqPhone(val ?? '');
+                            if (!check.valid) return isAr ? check.errorAr : check.errorEn;
+                            return null;
+                          },
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        child: Icon(Icons.phone_outlined, size: 17, color: Colors.white.withOpacity(0.4)),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Text(
+                    isAr
+                        ? 'أرقام العراق فقط (+964) · تحقق فوري بدون رمز OTP'
+                        : 'Iraq numbers only (+964) · Simple format check, no OTP needed',
+                    style: const TextStyle(fontSize: 10, color: Color(0xFF859398)),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 12),
 
@@ -3274,19 +3316,73 @@ class _ContactScreenState extends State<ContactScreen> {
                               : null,
                         ),
                         const SizedBox(height: 10),
-                        TextFormField(
-                          controller: _phoneController,
-                          keyboardType: TextInputType.phone,
-                          decoration: InputDecoration(
-                            labelText: isAr ? 'رقم الهاتف العراقي (+964) *' : 'Iraq Phone Number (+964) *',
-                            hintText: '+964 750 123 4567',
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                          ),
-                          validator: (v) {
-                            final check = validateAndNormalizeIraqPhone(v ?? '');
-                            if (!check.valid) return isAr ? check.errorAr : check.errorEn;
-                            return null;
-                          },
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF0E161A),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: Colors.white12),
+                              ),
+                              child: Row(
+                                textDirection: TextDirection.ltr,
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFF14D8FF).withOpacity(0.12),
+                                      borderRadius: const BorderRadius.only(
+                                        topLeft: Radius.circular(9),
+                                        bottomLeft: Radius.circular(9),
+                                      ),
+                                      border: Border(
+                                        right: BorderSide(color: Colors.white.withOpacity(0.12)),
+                                      ),
+                                    ),
+                                    child: const Text(
+                                      '🇮🇶 +964',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                        color: Color(0xFF14D8FF),
+                                      ),
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: TextFormField(
+                                      controller: _phoneController,
+                                      keyboardType: TextInputType.phone,
+                                      style: const TextStyle(fontSize: 13, color: Colors.white),
+                                      decoration: InputDecoration(
+                                        hintText: '750 123 4567 *',
+                                        hintStyle: TextStyle(fontSize: 12, color: Colors.white.withOpacity(0.35)),
+                                        border: InputBorder.none,
+                                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+                                      ),
+                                      validator: (v) {
+                                        final check = validateAndNormalizeIraqPhone(v ?? '');
+                                        if (!check.valid) return isAr ? check.errorAr : check.errorEn;
+                                        return null;
+                                      },
+                                    ),
+                                  ),
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                                    child: Icon(Icons.phone_outlined, size: 17, color: Colors.white.withOpacity(0.4)),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 4),
+                              child: Text(
+                                isAr ? 'أرقام العراق فقط (+964) · بدون رمز OTP' : 'Iraq numbers only (+964) · No OTP needed',
+                                style: const TextStyle(fontSize: 10, color: Color(0xFF859398)),
+                              ),
+                            ),
+                          ],
                         ),
                         const SizedBox(height: 10),
                         TextFormField(
